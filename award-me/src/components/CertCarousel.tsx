@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { Base, Kind, Metal } from "@/lib/catalog";
-import { summarize } from "@/lib/summary";
+import { rankLabel, rankMetal, summarize } from "@/lib/summary";
 import { Trophy } from "./Trophy";
+import { useDialog } from "./useDialog";
 
 export type Cert = { id: string; kind: Kind; metal: Metal; base: Base; fromName: string; title: string; message: string; createdAt: string };
 
@@ -19,12 +20,29 @@ type Props = {
   onShareResult: () => void;
 };
 
+/** 상장 한 장. 넘길 때 다른 장은 다시 그리지 않아요. */
+const Paper = memo(function Paper({ a, name }: { a: Cert; name: string }) {
+  return (
+    <div className="paper">
+      <Trophy k={a.kind} m={a.metal} b={a.base} className="corner" />
+      <h3>상 장</h3>
+      <div className="vt">{a.title}</div>
+      <p className="to">받는 사람 · <b>{name}</b></p>
+      <p className="vm">{a.message}</p>
+      <div className="vd">{kstDate(a.createdAt)}</div>
+      <div className="vf">From. {a.fromName}</div>
+      <div className="seal" aria-hidden="true">AWARD<br />ME</div>
+    </div>
+  );
+});
+
 /** 공개 후 상장 모아보기: 결과 요약 → 상장을 옆으로 넘기며 읽기 */
 export function CertCarousel({ name, certs, startId, onClose, onHide, onShareResult }: Props) {
+  const dialog = useDialog<HTMLDivElement>(onClose);
   const ref = useRef<HTMLDivElement>(null);
   const cur = useRef(0);
   const [i, setI] = useState(0);
-  const s = summarize(certs);
+  const s = useMemo(() => summarize(certs), [certs]);
   const total = certs.length + 1; // 첫 장은 결과 요약
 
   const go = (n: number, smooth = true) => {
@@ -52,6 +70,14 @@ export function CertCarousel({ name, certs, startId, onClose, onHide, onShareRes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total]);
 
+  // 숨기기로 장 수가 줄면 보던 위치를 맞춰요.
+  useEffect(() => {
+    if (cur.current > total - 1) {
+      cur.current = total - 1;
+      setI(total - 1);
+    }
+  }, [total]);
+
   const onScroll = () => {
     const el = ref.current;
     if (!el) return;
@@ -66,54 +92,45 @@ export function CertCarousel({ name, certs, startId, onClose, onHide, onShareRes
 
   return (
     <div className="ov full" role="dialog" aria-modal="true" aria-label="상장 모아보기">
-      <div className="car">
+      <button className="dim" aria-label="닫기" tabIndex={-1} onClick={onClose} />
+      <div className="car" ref={dialog} tabIndex={-1}>
         <div className="carhd">
           <b>상장 모아보기</b>
-          <span>{i === 0 ? "결과 요약" : `${i} / ${certs.length}`}</span>
+          <span aria-live="polite">{i === 0 ? "결과 요약" : `${i} / ${certs.length}`}</span>
+          {current ? <button className="hidebtn" onClick={() => onHide(current)}>숨기기</button> : null}
           <button className="x" onClick={onClose} aria-label="닫기">✕</button>
         </div>
         <div className="track" ref={ref} onScroll={onScroll}>
-          <section className="slide" aria-label="결과 요약">
+          <section className="slide" aria-label="결과 요약" inert={i !== 0}>
             <div className="sum">
               <p className="oy">결과 요약</p>
-              <h3>{name}님은<br />{s.distinct}관왕!</h3>
+              <h3>{name}님은 {s.distinct}관왕!</h3>
               <p>친구들이 보낸 상장 {s.total}개</p>
+              <button className="btn hot" onClick={onShareResult}>결과 스토리 만들기</button>
               <ol>
                 {s.top.slice(0, 5).map((t, k) => (
                   <li key={k}>
-                    <Trophy k={t.kind} m={k === 0 ? "gold" : k === 1 ? "silver" : "bronze"} b="velvet" />
-                    <span>{t.title}</span>
+                    <Trophy k={t.kind} m={rankMetal(t.rank)} b="velvet" />
+                    <span>
+                      <small>{rankLabel(t)}</small>
+                      {t.title}
+                    </span>
                     <b>×{t.count}</b>
                   </li>
                 ))}
               </ol>
-              <button className="btn hot" onClick={onShareResult}>결과 스토리 만들기</button>
               <p className="hint">옆으로 넘기면 상장을 하나씩 볼 수 있어요 ›</p>
             </div>
           </section>
-          {certs.map((a) => (
-            <section className="slide" key={a.id} aria-label={`${a.fromName}님의 상장`}>
-              <div className="paper">
-                <Trophy k={a.kind} m={a.metal} b={a.base} className="corner" />
-                <h3>상 장</h3>
-                <div className="vt">{a.title}</div>
-                <p className="to">받는 사람 · <b>{name}</b></p>
-                <p className="vm">{a.message}</p>
-                <div className="vd">{kstDate(a.createdAt)}</div>
-                <div className="vf">From. {a.fromName}</div>
-                <div className="seal">AWARD<br />ME</div>
-              </div>
+          {certs.map((a, k) => (
+            <section className="slide" key={a.id} aria-label={`${k + 1}번째 상장, ${a.fromName}님`} inert={i !== k + 1}>
+              <Paper a={a} name={name} />
             </section>
           ))}
         </div>
         <div className="carft">
-          <button className="btn back" onClick={() => go(i - 1)} disabled={i === 0} aria-label="이전 상장">‹</button>
-          {current ? (
-            <button className="btn back wide" onClick={() => onHide(current)}>이 상장 숨기기</button>
-          ) : (
-            <button className="btn back wide" onClick={() => go(1)}>상장 보기</button>
-          )}
-          <button className="btn hot" onClick={() => go(i + 1)} disabled={i >= total - 1} aria-label="다음 상장">›</button>
+          <button className="btn back" onClick={() => go(i - 1)} disabled={i === 0} aria-label="이전 상장">‹ 이전</button>
+          <button className="btn hot" onClick={() => go(i + 1)} disabled={i >= total - 1} aria-label="다음 상장">{i === 0 ? "상장 보기 ›" : "다음 ›"}</button>
         </div>
       </div>
     </div>

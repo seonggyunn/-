@@ -8,17 +8,17 @@ import { seasonYear } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function Home({ searchParams }: { searchParams: Promise<{ error?: string; bye?: string }> }) {
   const uid = await getUserId();
   if (uid) {
     const c = await getCeremonyForOwner(uid, seasonYear());
     redirect(c ? ceremonyPath(c.year, c.slug) : "/new");
   }
-  const { error } = await searchParams;
+  const { error, bye } = await searchParams;
   return (
     <main className="scr">
       <Banner />
-      <LoginScreen providers={enabledProviders} error={!!error} />
+      <LoginScreen providers={enabledProviders} error={!!error} bye={bye === "1"} />
     </main>
   );
 }

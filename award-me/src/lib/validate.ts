@@ -11,22 +11,24 @@ export const cleanText = (v: unknown) =>
 
 export type AwardInput = { kind: Kind; metal: Metal; base: Base; title: string; message: string; fromName: string };
 
-export function validateAward(body: unknown): { ok: true; value: AwardInput } | { ok: false; error: string } {
+export type AwardField = "trophy" | "title" | "message" | "fromName";
+
+export function validateAward(body: unknown): { ok: true; value: AwardInput } | { ok: false; error: string; field: AwardField } {
   const b = (body ?? {}) as Record<string, unknown>;
-  if (!isKind(b.kind) || !isMetal(b.metal) || !isBase(b.base)) return { ok: false, error: "트로피를 다시 골라주세요" };
+  if (!isKind(b.kind) || !isMetal(b.metal) || !isBase(b.base)) return { ok: false, error: "트로피를 다시 골라주세요", field: "trophy" };
   const title = cleanLine(b.title);
   const message = cleanText(b.message);
   const fromName = cleanLine(b.fromName);
-  if (!title || len(title) > LIMITS.title) return { ok: false, error: `상 이름은 1~${LIMITS.title}자로 적어주세요` };
-  if (!message || len(message) > LIMITS.message) return { ok: false, error: `수여 이유는 1~${LIMITS.message}자로 적어주세요` };
-  if (!fromName || len(fromName) > LIMITS.from) return { ok: false, error: `닉네임은 1~${LIMITS.from}자로 적어주세요` };
-  if (hasProfanity(fromName)) return { ok: false, error: "닉네임은 진열장에 모두에게 보여요. 다른 닉네임을 써주세요" };
+  if (!title || len(title) > LIMITS.title) return { ok: false, error: `상 이름은 1~${LIMITS.title}자로 적어주세요`, field: "title" };
+  if (!message || len(message) > LIMITS.message) return { ok: false, error: `수여 이유는 1~${LIMITS.message}자로 적어주세요`, field: "message" };
+  if (!fromName || len(fromName) > LIMITS.from) return { ok: false, error: `닉네임은 1~${LIMITS.from}자로 적어주세요`, field: "fromName" };
+  if (hasProfanity(fromName)) return { ok: false, error: "닉네임은 진열장에 모두에게 보여요. 비속어 없이 다른 닉네임을 써주세요", field: "fromName" };
   return { ok: true, value: { kind: b.kind, metal: b.metal, base: b.base, title, message, fromName } };
 }
 
 export function validateName(v: unknown): { ok: true; value: string } | { ok: false; error: string } {
   const name = cleanLine(v);
   if (!name || len(name) > LIMITS.name) return { ok: false, error: `이름은 1~${LIMITS.name}자로 적어주세요` };
-  if (hasProfanity(name)) return { ok: false, error: "시상식 이름은 모두에게 보여요. 다른 이름을 써주세요" };
+  if (hasProfanity(name)) return { ok: false, error: "시상식 이름은 모두에게 보여요. 비속어 없이 다른 이름을 써주세요" };
   return { ok: true, value: name };
 }

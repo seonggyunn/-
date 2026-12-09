@@ -42,3 +42,7 @@ create index if not exists awards_ip_idx on awards (ip_hash, created_at);
 alter table users      enable row level security;
 alter table ceremonies enable row level security;
 alter table awards     enable row level security;
+
+-- 2026-12 추가: 브라우저 단위 도배 방지 (같은 와이파이·통신사 IP 를 쓰는 친구들이 막히지 않게)
+alter table awards add column if not exists client_hash text;
+create index if not exists awards_client_idx on awards (client_hash, created_at);

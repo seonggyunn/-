@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
-import { signIn } from "next-auth/react";
+import { signIn } from "@/lib/auth-client";
 import { useState } from "react";
+import { copyText } from "@/lib/share";
+import { Sheet } from "./Sheet";
 import { Trophy } from "./Trophy";
 
 // 인스타그램·페이스북·카카오톡·네이버 앱 안의 브라우저. 구글은 이런 곳에서 로그인을 막아요.
@@ -9,13 +11,14 @@ const IN_APP = /Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\/|DaumApps|every
 
 type Providers = { kakao: boolean; naver: boolean; google: boolean; dev: boolean };
 
-export function LoginScreen({ providers, error }: { providers: Providers; error: boolean }) {
+export function LoginScreen({ providers, error, bye }: { providers: Providers; error: boolean; bye?: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [blocked, setBlocked] = useState<null | { android: boolean; href: string }>(null);
   const [devName, setDevName] = useState("tester");
   const go = (p: string, credentials?: Record<string, string>) => {
     setBusy(true);
-    signIn(p, { callbackUrl: "/", ...credentials }).catch(() => setBusy(false));
+    signIn(p, "/", credentials).catch(() => setBusy(false));
   };
   const google = () => {
     const ua = navigator.userAgent;
@@ -33,7 +36,8 @@ export function LoginScreen({ providers, error }: { providers: Providers; error:
       <h1>올해 나에게<br />상을 줘!</h1>
       <p>친구들이 트로피와 상장을 주는 연말 시상식</p>
       <Trophy k="cup" m="gold" b="velvet" className="big" />
-      {error ? <div className="err">로그인하지 못했어요. 다시 시도해 주세요.</div> : null}
+      {error ? <div className="err" role="alert">로그인하지 못했어요. 다시 시도해 주세요.</div> : null}
+      {bye ? <div className="ok" role="status">탈퇴했어요. 시상식과 받은 상장을 모두 지웠어요. 그동안 고마웠어요!</div> : null}
       <div className="sso">
         {providers.kakao ? (
           <button className="kk" disabled={busy} onClick={() => go("kakao")}>
@@ -68,26 +72,28 @@ export function LoginScreen({ providers, error }: { providers: Providers; error:
       </p>
 
       {blocked ? (
-        <div className="ov" role="dialog" aria-modal="true" aria-label="구글 로그인 안내">
-          <button className="dim" aria-label="닫기" onClick={() => setBlocked(null)} />
-          <div className="box">
-            <h3>앱 안에서는 구글 로그인이 막혀 있어요</h3>
-            <p>인스타그램·카카오톡 안의 브라우저에서는 구글이 로그인을 허용하지 않아요.</p>
+        <Sheet label="구글 로그인 안내" onClose={() => setBlocked(null)}>
+          <button className="x" onClick={() => setBlocked(null)} aria-label="닫기">✕</button>
+          <h3>앱 안에서는 구글 로그인이 막혀 있어요</h3>
+          <p>인스타그램·카카오톡 안의 브라우저에서는 구글이 로그인을 허용하지 않아요.</p>
+          {blocked.android ? (
+            <p>아래 <b>크롬에서 열기</b>를 눌러 로그인해 주세요.</p>
+          ) : (
+            <p>오른쪽 위 <b>···</b> 를 누르고 <b>‘외부 브라우저로 열기’</b>를 고르거나, 링크를 복사해 사파리에 붙여넣어 주세요.</p>
+          )}
+          <div className="row2">
             {blocked.android ? (
-              <p>아래 버튼으로 크롬에서 열어 로그인해 주세요.</p>
+              <a className="btn hot" href={blocked.href}>크롬에서 열기</a>
             ) : (
-              <p>오른쪽 위 <b>···</b> 메뉴를 누르고 <b>‘외부 브라우저에서 열기’</b>를 선택한 뒤 다시 로그인해 주세요.</p>
+              <button className="btn hot" onClick={async () => setCopied(await copyText(location.href))}>{copied ? "복사했어요!" : "링크 복사"}</button>
             )}
-            <div className="row2">
-              {providers.kakao ? (
-                <button className="btn kk" onClick={() => { setBlocked(null); go("kakao"); }}>카카오로 로그인</button>
-              ) : (
-                <button className="btn back" onClick={() => setBlocked(null)}>닫기</button>
-              )}
-              {blocked.android ? <a className="btn hot" href={blocked.href}>크롬에서 열기</a> : null}
-            </div>
           </div>
-        </div>
+          {providers.kakao || providers.naver ? <p className="fine">또는 앱 안에서 바로 되는 방법으로 로그인하세요</p> : null}
+          <div className="row2">
+            {providers.kakao ? <button className="btn kk" onClick={() => { setBlocked(null); go("kakao"); }}>카카오로 로그인</button> : null}
+            {providers.naver ? <button className="btn nv" onClick={() => { setBlocked(null); go("naver"); }}>네이버로 로그인</button> : null}
+          </div>
+        </Sheet>
       ) : null}
     </div>
   );

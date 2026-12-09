@@ -108,22 +108,32 @@ export async function countAllAwards(ceremonyId: string) {
   return r.n;
 }
 
-/** 도배 방지용: 같은 사람이 최근에 보낸 수와 시상식 전체 수 */
-export async function awardCounts(ceremonyId: string, ipHash: string) {
-  const [r] = await sql<{ same_ceremony: number; same_ip: number; total: number }[]>`
+/**
+ * 도배 방지용 최근 개수.
+ * 브라우저(쿠키) 단위로 촘촘하게, IP 단위로는 넉넉하게 세요.
+ * 학교 와이파이나 통신사 공용 IP 를 여러 친구가 같이 쓰는 경우가 많아서예요.
+ */
+export async function awardCounts(ceremonyId: string, ipHash: string, clientHash: string) {
+  const [r] = await sql<{ c_cer: number; c_all: number; ip_cer: number; ip_all: number; total: number }[]>`
     select
-      (select count(*)::int from awards where ceremony_id = ${ceremonyId} and ip_hash = ${ipHash} and created_at > now() - interval '10 minutes') as same_ceremony,
-      (select count(*)::int from awards where ip_hash = ${ipHash} and created_at > now() - interval '1 hour') as same_ip,
+      (select count(*)::int from awards where ceremony_id = ${ceremonyId} and client_hash = ${clientHash} and created_at > now() - interval '10 minutes') as c_cer,
+      (select count(*)::int from awards where client_hash = ${clientHash} and created_at > now() - interval '1 hour') as c_all,
+      (select count(*)::int from awards where ceremony_id = ${ceremonyId} and ip_hash = ${ipHash} and created_at > now() - interval '10 minutes') as ip_cer,
+      (select count(*)::int from awards where ip_hash = ${ipHash} and created_at > now() - interval '1 hour') as ip_all,
       (select count(*)::int from awards where ceremony_id = ${ceremonyId}) as total`;
-  return { sameCeremony: r.same_ceremony, sameIp: r.same_ip, total: r.total };
+  return { clientCeremony: r.c_cer, clientAll: r.c_all, ipCeremony: r.ip_cer, ipAll: r.ip_all, total: r.total };
+}
+
+export async function renameCeremony(id: string, name: string) {
+  await sql`update ceremonies set name = ${name} where id = ${id}`;
 }
 
 export async function insertAward(a: {
-  ceremonyId: string; kind: Kind; metal: Metal; base: Base; title: string; message: string; fromName: string; ipHash: string;
+  ceremonyId: string; kind: Kind; metal: Metal; base: Base; title: string; message: string; fromName: string; ipHash: string; clientHash: string;
 }) {
   const [r] = await sql<{ id: string }[]>`
-    insert into awards (ceremony_id, kind, metal, base, title, message, from_name, ip_hash)
-    values (${a.ceremonyId}, ${a.kind}, ${a.metal}, ${a.base}, ${a.title}, ${a.message}, ${a.fromName}, ${a.ipHash})
+    insert into awards (ceremony_id, kind, metal, base, title, message, from_name, ip_hash, client_hash)
+    values (${a.ceremonyId}, ${a.kind}, ${a.metal}, ${a.base}, ${a.title}, ${a.message}, ${a.fromName}, ${a.ipHash}, ${a.clientHash})
     returning id`;
   return r.id;
 }

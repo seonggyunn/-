@@ -48,6 +48,9 @@ export const isBase = (v: unknown): v is Base => typeof v === "string" && v in B
 /** 글자 수 (이모지 하나를 한 글자로 셈, DB의 char_length 와 같은 기준) */
 export const len = (s: string) => Array.from(s).length;
 
+/** 글자 수 제한에 맞게 자르기 (이모지를 반으로 자르지 않아요) */
+export const clip = (s: string, max: number) => (len(s) > max ? Array.from(s).slice(0, max).join("") : s);
+
 /** 마지막 글자 받침에 맞춰 을/를 */
 export function josa(word: string) {
   const c = word.charCodeAt(word.length - 1) - 0xac00;

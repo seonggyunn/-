@@ -8,6 +8,15 @@
 - 스토리용 이미지(1080×1920)와 카톡·DM 링크 미리보기 이미지가 자동으로 만들어져요.
 - 인스타그램·카카오톡 안의 브라우저에서 구글 로그인이 막히는 문제를 안내해 줘요.
 
+### 주요 기능
+
+| 누가 | 언제 | 할 수 있는 것 |
+|---|---|---|
+| 친구 | 언제나 | 로그인 없이 3단계(트로피 → 꾸미기 → 상장)로 상 주기, 새로고침해도 쓰던 상장 유지, 내가 준 트로피 ★ 표시, 다른 친구에게 링크 공유 |
+| 주인 | 공개 전 | 스토리 이미지·링크 공유, 진열장 자동 새로고침(20초마다 + 앱으로 돌아올 때), 기분 나쁜 트로피 숨기기(되돌리기 가능), 시상식 이름 바꾸기 |
+| 주인 | 12월 31일 0시 이후 | 커튼이 열리는 개막 화면, 상장 모아보기(결과 요약 ‘N관왕’, 공동 순위, 옆으로 넘겨 읽기), 결과 스토리 이미지 |
+| 모두 | | 키보드·화면 읽기 프로그램 지원(시트 안 포커스, Esc 로 닫기), 작은 화면(320px)·느린 망 대응 |
+
 ## 배포하기 (무료, 약 30분)
 
 필요한 계정: GitHub, [Supabase](https://supabase.com), [Vercel](https://vercel.com), [카카오 개발자](https://developers.kakao.com).
@@ -16,13 +25,13 @@
 ### 1. 데이터베이스 (Supabase)
 
 1. Supabase 에서 새 프로젝트를 만들어요. 지역은 **Northeast Asia (Seoul)** 를 고르세요. 데이터베이스 비밀번호는 따로 적어두세요.
-2. 왼쪽 **SQL Editor** 를 열고 [`db/schema.sql`](db/schema.sql) 내용을 전부 붙여넣은 뒤 **Run** 을 눌러요.
+2. 왼쪽 **SQL Editor** 를 열고 [`db/schema.sql`](db/schema.sql) 내용을 전부 붙여넣은 뒤 **Run** 을 눌러요. (코드를 업데이트한 뒤에도 다시 실행하면 새 칸만 추가돼요. 여러 번 실행해도 안전해요.)
 3. 위쪽 **Connect** 버튼을 누르고 **Transaction pooler** 의 연결 주소(URI)를 복사해요.
    주소 안의 `[YOUR-PASSWORD]` 를 1번에서 적어둔 비밀번호로 바꾸면 이게 `DATABASE_URL` 이에요.
 
 ### 2. 사이트 올리기 (Vercel)
 
-1. Vercel 에서 **Add New → Project** 로 이 GitHub 저장소를 가져와요.
+1. Vercel 에서 **Add New → Project** 로 이 GitHub 저장소를 가져와요. 서버는 `vercel.json` 에 따라 서울(icn1)에서 돌아가서, 서울 Supabase 와 가까워 빨라요.
 2. **Root Directory** 를 `award-me` 로 바꿔요. (이 앱이 저장소의 `award-me` 폴더 안에 있어서 꼭 필요해요.)
 3. **Environment Variables** 에 아래 값을 넣고 **Deploy** 를 눌러요.
 
@@ -125,7 +134,8 @@ colormytree.me 처럼 **짧은 전용 도메인 하나** 를 쓰세요. 이유�
 |---|---|---|
 | 상장 공개 | 그해 12월 31일 0시 (한국 시간) | `src/lib/time.ts` (`UNLOCK_AT` 환경변수로 임시 변경 가능) |
 | 1월에 들어온 사람 | 지난해 시상식으로 열려요 | `src/lib/time.ts` 의 `seasonYear` |
-| 도배 방지 | 같은 사람이 같은 시상식에 10분 동안 5개, 전체 1시간 30개까지 | `src/app/api/a/[slug]/awards/route.ts` |
+| 도배 방지 | 같은 브라우저: 한 시상식에 10분 동안 5개, 전체 1시간 30개. 같은 IP(학교·회사 와이파이, 통신사 공용 IP): 한 시상식에 10분 동안 40개, 전체 1시간 200개 | `src/app/api/a/[slug]/awards/route.ts` |
+| 공개적으로 보이는 이름 거르기 | 시상식 이름·보낸 사람 닉네임의 비속어 (띄어쓰기·숫자로 피한 것, 한글 자판 영문 입력 ‘tlqkf’ 포함) | `src/lib/profanity.ts` |
 | 시상식 하나에 놓을 수 있는 트로피 | 500개 | `src/lib/catalog.ts` 의 `MAX_AWARDS` |
 | 글자 수 | 시상식 이름·닉네임 8자, 상 이름 14자, 수여 이유 500자 | `src/lib/catalog.ts` 의 `LIMITS` |
 

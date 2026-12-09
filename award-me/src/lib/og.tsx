@@ -1,6 +1,7 @@
 import "server-only";
 import { ImageResponse } from "next/og";
 import type { Base, Kind, Metal } from "./catalog";
+import { rankLabel, rankMetal, type Ranked } from "./summary";
 import { trophySvg } from "./trophy";
 
 type T = { kind: Kind; metal: Metal; base: Base };
@@ -67,91 +68,102 @@ function Stage({ w, h, curtain, children }: { w: number; h: number; curtain: num
   );
 }
 
+/** 이름 길이에 맞춰 큰 제목 글자 크기를 줄여요 (가운데 무대 폭 780px 안에 들어가게). */
+const titleSize = (text: string, max: number) => Math.min(max, Math.floor(760 / Math.max(1, Array.from(text).length)));
+
+// 인스타 스토리는 위아래 약 250px 를 프로필·답장창이 가려요. 중요한 글자는 그 안쪽에 둬요.
+const SAFE_TOP = 250;
+const SAFE_BOTTOM = 260;
+
 /** 인스타 스토리용 1080×1920 이미지 */
 export async function storyImage(o: { name: string; year: number; count: number; trophies: T[] }) {
   const head = `${o.year} AWARDS`;
+  const line1 = `${o.name}님의`;
   const pill = o.count ? `상장 ${o.count}개 도착!` : "첫 번째 상을 기다리는 중";
   const show = o.trophies.slice(-9);
   const rows = [0, 1, 2].map((r) => Array.from({ length: 3 }, (_, c) => show[r * 3 + c]));
+  const big = titleSize(line1, 108);
   return new ImageResponse(
     (
       <Stage w={1080} h={1920} curtain={150}>
-        <div style={{ display: "flex", marginTop: 150, fontFamily: "Display", fontSize: 56, color: "#f3c43f", letterSpacing: 4 }}>{head}</div>
-        <div style={{ display: "flex", fontFamily: "Display", fontSize: 118, lineHeight: 1.1, marginTop: 24 }}>{`${o.name}님의`}</div>
-        <div style={{ display: "flex", fontFamily: "Display", fontSize: 118, lineHeight: 1.1 }}>연말 시상식</div>
-        <div style={{ display: "flex", marginTop: 34, fontSize: 46, padding: "14px 40px", borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>{pill}</div>
-        <div style={{ display: "flex", flexDirection: "column", width: 760, marginTop: 70, padding: "10px 18px 0", borderRadius: 26, border: "16px solid #74462a", backgroundImage: "linear-gradient(180deg, #3b2418 0%, #24140c 100%)" }}>
+        <div style={{ display: "flex", marginTop: SAFE_TOP - 10, fontFamily: "Display", fontSize: 52, color: "#f3c43f", letterSpacing: 4 }}>{head}</div>
+        <div style={{ display: "flex", fontFamily: "Display", fontSize: big, lineHeight: 1.1, marginTop: 18 }}>{line1}</div>
+        <div style={{ display: "flex", fontFamily: "Display", fontSize: 108, lineHeight: 1.1 }}>연말 시상식</div>
+        <div style={{ display: "flex", marginTop: 28, fontSize: 44, padding: "12px 38px", borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>{pill}</div>
+        <div style={{ display: "flex", flexDirection: "column", width: 720, marginTop: 44, padding: "8px 16px 0", borderRadius: 26, border: "16px solid #74462a", backgroundImage: "linear-gradient(180deg, #3b2418 0%, #24140c 100%)" }}>
           {rows.map((row, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-around", alignItems: "flex-end", height: 230, borderBottom: "16px solid #8b5a35" }}>
+            <div key={i} style={{ display: "flex", justifyContent: "space-around", alignItems: "flex-end", height: 200, borderBottom: "14px solid #8b5a35" }}>
               {row.map((t, j) =>
                 t ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={j} src={trophyUri(t)} width={190} height={190} alt="" />
+                  <img key={j} src={trophyUri(t)} width={168} height={168} alt="" />
                 ) : (
-                  <div key={j} style={{ display: "flex", width: 120, height: 120, marginBottom: 40, marginLeft: 35, marginRight: 35, borderRadius: 999, background: "rgba(255,255,255,0.07)" }} />
+                  <div key={j} style={{ display: "flex", width: 110, height: 110, marginBottom: 34, marginLeft: 29, marginRight: 29, borderRadius: 999, background: "rgba(255,255,255,0.07)" }} />
                 ),
               )}
             </div>
           ))}
         </div>
-        <div style={{ position: "absolute", bottom: 130, display: "flex", flexDirection: "column", alignItems: "center", padding: "34px 70px", borderRadius: 40, background: "#ff5a4e" }}>
-          <div style={{ display: "flex", fontFamily: "Display", fontSize: 64 }}>나에게도 상을 줘!</div>
-          <div style={{ display: "flex", fontSize: 36, marginTop: 8 }}>링크를 눌러 트로피를 수여해 주세요</div>
+        <div style={{ position: "absolute", bottom: SAFE_BOTTOM, display: "flex", flexDirection: "column", alignItems: "center", padding: "30px 64px", borderRadius: 40, background: "#ff5a4e" }}>
+          <div style={{ display: "flex", fontFamily: "Display", fontSize: 60 }}>나에게도 상을 줘!</div>
+          <div style={{ display: "flex", fontSize: 34, marginTop: 6 }}>링크를 눌러 트로피를 수여해 주세요</div>
         </div>
       </Stage>
     ),
     {
       width: 1080,
       height: 1920,
-      fonts: await fonts(`${head}${o.name}님의연말시상식나에게도상을줘!`, `${pill}링크를눌러트로피를수여해주세요`),
+      fonts: await fonts(`${head}${line1}연말시상식나에게도상을줘!`, `${pill}링크를눌러트로피를수여해주세요`),
       headers: { "Cache-Control": "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400" },
     },
   );
 }
 
 /** 시상식이 끝난 뒤 주인이 올리는 결과 이미지 (1080×1920). 상 이름이 들어가서 주인만 만들 수 있어요. */
-export async function resultImage(o: { name: string; year: number; total: number; distinct: number; top: { title: string; count: number; kind: Kind }[]; trophies: T[] }) {
+export async function resultImage(o: { name: string; year: number; total: number; distinct: number; top: Ranked[]; trophies: T[] }) {
   const head = `${o.year} AWARDS`;
+  const line1 = `${o.name}님의`;
   const pill = `상장 ${o.total}개 · ${o.distinct}관왕`;
   const top = o.top.slice(0, 3);
   const show = o.trophies.slice(-5);
-  const titles = top.map((t) => t.title + `×${t.count}`).join("");
+  const labels = top.map(rankLabel);
+  const big = titleSize(line1, 104);
   return new ImageResponse(
     (
       <Stage w={1080} h={1920} curtain={150}>
-        <div style={{ display: "flex", marginTop: 150, fontFamily: "Display", fontSize: 56, color: "#f3c43f", letterSpacing: 4 }}>{head}</div>
-        <div style={{ display: "flex", fontFamily: "Display", fontSize: 112, lineHeight: 1.1, marginTop: 24 }}>{`${o.name}님의`}</div>
-        <div style={{ display: "flex", fontFamily: "Display", fontSize: 112, lineHeight: 1.1 }}>시상식 결과</div>
-        <div style={{ display: "flex", marginTop: 34, fontSize: 46, padding: "14px 40px", borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>{pill}</div>
-        <div style={{ display: "flex", flexDirection: "column", width: 760, marginTop: 60, gap: 22 }}>
+        <div style={{ display: "flex", marginTop: SAFE_TOP - 10, fontFamily: "Display", fontSize: 52, color: "#f3c43f", letterSpacing: 4 }}>{head}</div>
+        <div style={{ display: "flex", fontFamily: "Display", fontSize: big, lineHeight: 1.1, marginTop: 18 }}>{line1}</div>
+        <div style={{ display: "flex", fontFamily: "Display", fontSize: 104, lineHeight: 1.1 }}>시상식 결과</div>
+        <div style={{ display: "flex", marginTop: 28, fontSize: 44, padding: "12px 38px", borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>{pill}</div>
+        <div style={{ display: "flex", flexDirection: "column", width: 760, marginTop: 44, gap: 20 }}>
           {top.map((t, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 24, padding: "18px 30px", borderRadius: 28, background: i === 0 ? "#fbf7ec" : "rgba(251,247,236,0.88)", color: "#1d2340" }}>
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 22, padding: "16px 28px", borderRadius: 28, background: t.rank === 1 ? "#fbf7ec" : "rgba(251,247,236,0.88)", color: "#1d2340" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={trophyUri({ kind: t.kind, metal: i === 0 ? "gold" : i === 1 ? "silver" : "bronze", base: "velvet" })} width={130} height={130} alt="" />
+              <img src={trophyUri({ kind: t.kind, metal: rankMetal(t.rank), base: "velvet" })} width={120} height={120} alt="" />
               <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-                <div style={{ display: "flex", fontSize: 28, lineHeight: 1.2, marginBottom: 10, color: "#8a6d1f" }}>{i === 0 ? "가장 많이 받은 상" : `${i + 1}위`}</div>
-                <div style={{ display: "flex", fontFamily: "Serif", fontSize: 50, lineHeight: 1.15 }}>{t.title}</div>
+                <div style={{ display: "flex", fontSize: 28, lineHeight: 1.2, marginBottom: 10, color: "#8a6d1f" }}>{labels[i]}</div>
+                <div style={{ display: "flex", fontFamily: "Serif", fontSize: Array.from(t.title).length > 10 ? 40 : 48, lineHeight: 1.15 }}>{t.title}</div>
               </div>
-              <div style={{ display: "flex", fontFamily: "Display", fontSize: 60, color: "#d0313f" }}>{`×${t.count}`}</div>
+              <div style={{ display: "flex", fontFamily: "Display", fontSize: 58, color: "#d0313f" }}>{`×${t.count}`}</div>
             </div>
           ))}
         </div>
-        <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-end", gap: 10, marginTop: 50, width: 800, height: 170, borderBottom: "16px solid #8b5a35" }}>
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-end", gap: 10, marginTop: 36, width: 760, height: 150, borderBottom: "14px solid #8b5a35" }}>
           {show.map((t, i) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={i} src={trophyUri(t)} width={150} height={150} alt="" />
+            <img key={i} src={trophyUri(t)} width={132} height={132} alt="" />
           ))}
         </div>
-        <div style={{ position: "absolute", bottom: 130, display: "flex", flexDirection: "column", alignItems: "center", padding: "34px 70px", borderRadius: 40, background: "#ff5a4e" }}>
-          <div style={{ display: "flex", fontFamily: "Display", fontSize: 64 }}>내년엔 너도 받아봐!</div>
-          <div style={{ display: "flex", fontSize: 36, marginTop: 8 }}>링크를 눌러 내 시상식을 열어보세요</div>
+        <div style={{ position: "absolute", bottom: SAFE_BOTTOM, display: "flex", flexDirection: "column", alignItems: "center", padding: "30px 64px", borderRadius: 40, background: "#ff5a4e" }}>
+          <div style={{ display: "flex", fontFamily: "Display", fontSize: 60 }}>내년엔 너도 받아봐!</div>
+          <div style={{ display: "flex", fontSize: 34, marginTop: 6 }}>링크를 눌러 내 시상식을 열어보세요</div>
         </div>
       </Stage>
     ),
     {
       width: 1080,
       height: 1920,
-      fonts: await fonts(`${head}${o.name}님의시상식결과×0123456789내년엔너도받아봐!`, `${pill}가장많이받은상위링크를눌러내시상식을열어보세요0123456789`, titles),
+      fonts: await fonts(`${head}${line1}시상식결과×0123456789내년엔너도받아봐!`, `${pill}${labels.join("")}링크를눌러내시상식을열어보세요0123456789`, top.map((t) => t.title).join("")),
       headers: { "Cache-Control": "private, max-age=300" },
     },
   );
