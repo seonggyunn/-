@@ -15,7 +15,18 @@ function starPath(cx: number, cy: number, R: number, r: number) {
  * 같은 페이지에 여러 개를 그려도 서로 같은 정의를 가리켜요.
  * 입력은 catalog 의 키만 받으므로 사용자 텍스트가 들어가지 않아요.
  */
+const memo = new Map<string, string>();
+
 export function trophySvg(k: Kind, m: Metal, b: Base): string {
+  const key = `${k}|${m}|${b}`;
+  const hit = memo.get(key);
+  if (hit) return hit;
+  const svg = build(k, m, b);
+  memo.set(key, svg);
+  return svg;
+}
+
+function build(k: Kind, m: Metal, b: Base): string {
   const M = METALS[m]?.c ?? METALS.gold.c;
   const B = BASES[b]?.c ?? BASES.wood.c;
   const mid = `tm-${m}`;

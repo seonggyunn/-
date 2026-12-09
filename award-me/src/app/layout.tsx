@@ -1,6 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { Black_Han_Sans, Nanum_Myeongjo } from "next/font/google";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
+
+// 제목·상장 글꼴만 우리 서버에서 내려줘요 (외부 CSS 요청 없음, 필요한 글자 조각만 받음).
+// 본문은 휴대폰 기본 한글 글꼴(애플 SD 산돌고딕 Neo, 본고딕 등)을 써서 내려받을 게 없어요.
+const display = Black_Han_Sans({ weight: "400", display: "swap", preload: false, variable: "--font-display", fallback: ["sans-serif"] });
+const serif = Nanum_Myeongjo({ weight: ["700", "800"], display: "swap", preload: false, variable: "--font-serif", fallback: ["serif"] });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL || "http://localhost:3000"),
@@ -18,14 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Nanum+Myeongjo:wght@700;800&display=swap" rel="stylesheet" />
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-      </head>
+    <html lang="ko" className={`${display.variable} ${serif.variable}`}>
       <body>
         <div className="app">{children}</div>
       </body>

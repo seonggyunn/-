@@ -1,6 +1,7 @@
 import "server-only";
 import type { NextAuthOptions } from "next-auth";
 import { getServerSession } from "next-auth";
+import { cache } from "react";
 import KakaoProvider from "next-auth/providers/kakao";
 import NaverProvider from "next-auth/providers/naver";
 import GoogleProvider from "next-auth/providers/google";
@@ -66,9 +67,9 @@ export const authOptions: NextAuthOptions = {
 };
 
 /** 로그인한 사용자의 내부 id. 탈퇴했거나 로그인하지 않았으면 null */
-export async function getUserId(): Promise<string | null> {
+export const getUserId = cache(async (): Promise<string | null> => {
   const s = await getServerSession(authOptions);
   const id = (s?.user as { id?: string } | undefined)?.id;
   if (!id) return null;
   return (await userExists(id)) ? id : null;
-}
+});

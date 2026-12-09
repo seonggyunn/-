@@ -7,13 +7,24 @@ type T = { kind: Kind; metal: Metal; base: Base };
 
 const trophyUri = (t: T) => "data:image/svg+xml;base64," + Buffer.from(trophySvg(t.kind, t.metal, t.base)).toString("base64");
 
-const fontCache = new Map<string, ArrayBuffer>();
+const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
 
 /** 그림에 들어가는 글자만 담은 구글 폰트 조각을 받아와요. 실패하면 null. */
-async function googleFont(family: string, weight: number, text: string): Promise<ArrayBuffer | null> {
+function googleFont(family: string, weight: number, text: string): Promise<ArrayBuffer | null> {
   const key = `${family}|${weight}|${text}`;
-  const hit = fontCache.get(key);
-  if (hit) return hit;
+  let p = fontCache.get(key);
+  if (!p) {
+    if (fontCache.size > 200) fontCache.clear();
+    p = fetchFont(family, weight, text).then((buf) => {
+      if (!buf) fontCache.delete(key); // 실패는 기억하지 않고 다음에 다시 시도
+      return buf;
+    });
+    fontCache.set(key, p);
+  }
+  return p;
+}
+
+async function fetchFont(family: string, weight: number, text: string): Promise<ArrayBuffer | null> {
   try {
     const fam = family.replace(/ /g, "+") + (weight === 400 ? "" : `:wght@${weight}`);
     const css = await (await fetch(`https://fonts.googleapis.com/css2?family=${fam}&text=${encodeURIComponent(text)}`)).text();
@@ -21,20 +32,22 @@ async function googleFont(family: string, weight: number, text: string): Promise
     if (!url) return null;
     const res = await fetch(url);
     if (!res.ok) return null;
-    const buf = await res.arrayBuffer();
-    if (fontCache.size > 200) fontCache.clear();
-    fontCache.set(key, buf);
-    return buf;
+    return await res.arrayBuffer();
   } catch {
     return null;
   }
 }
 
-async function fonts(display: string, body: string) {
-  const [d, b] = await Promise.all([googleFont("Black Han Sans", 400, display), googleFont("Noto Sans KR", 700, body)]);
-  const out: { name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" }[] = [];
+async function fonts(display: string, body: string, serif?: string) {
+  const [d, b, s] = await Promise.all([
+    googleFont("Black Han Sans", 400, display),
+    googleFont("Noto Sans KR", 700, body),
+    serif ? googleFont("Nanum Myeongjo", 800, serif) : Promise.resolve(null),
+  ]);
+  const out: { name: string; data: ArrayBuffer; weight: 400 | 700 | 800; style: "normal" }[] = [];
   if (d) out.push({ name: "Display", data: d, weight: 400, style: "normal" });
   if (b) out.push({ name: "Body", data: b, weight: 700, style: "normal" });
+  if (s) out.push({ name: "Serif", data: s, weight: 800, style: "normal" });
   return out;
 }
 
@@ -91,7 +104,55 @@ export async function storyImage(o: { name: string; year: number; count: number;
       width: 1080,
       height: 1920,
       fonts: await fonts(`${head}${o.name}님의연말시상식나에게도상을줘!`, `${pill}링크를눌러트로피를수여해주세요`),
-      headers: { "Cache-Control": "public, max-age=60, s-maxage=60" },
+      headers: { "Cache-Control": "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400" },
+    },
+  );
+}
+
+/** 시상식이 끝난 뒤 주인이 올리는 결과 이미지 (1080×1920). 상 이름이 들어가서 주인만 만들 수 있어요. */
+export async function resultImage(o: { name: string; year: number; total: number; distinct: number; top: { title: string; count: number; kind: Kind }[]; trophies: T[] }) {
+  const head = `${o.year} AWARDS`;
+  const pill = `상장 ${o.total}개 · ${o.distinct}관왕`;
+  const top = o.top.slice(0, 3);
+  const show = o.trophies.slice(-5);
+  const titles = top.map((t) => t.title + `×${t.count}`).join("");
+  return new ImageResponse(
+    (
+      <Stage w={1080} h={1920} curtain={150}>
+        <div style={{ display: "flex", marginTop: 150, fontFamily: "Display", fontSize: 56, color: "#f3c43f", letterSpacing: 4 }}>{head}</div>
+        <div style={{ display: "flex", fontFamily: "Display", fontSize: 112, lineHeight: 1.1, marginTop: 24 }}>{`${o.name}님의`}</div>
+        <div style={{ display: "flex", fontFamily: "Display", fontSize: 112, lineHeight: 1.1 }}>시상식 결과</div>
+        <div style={{ display: "flex", marginTop: 34, fontSize: 46, padding: "14px 40px", borderRadius: 999, background: "rgba(255,255,255,0.14)" }}>{pill}</div>
+        <div style={{ display: "flex", flexDirection: "column", width: 760, marginTop: 60, gap: 22 }}>
+          {top.map((t, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 24, padding: "18px 30px", borderRadius: 28, background: i === 0 ? "#fbf7ec" : "rgba(251,247,236,0.88)", color: "#1d2340" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={trophyUri({ kind: t.kind, metal: i === 0 ? "gold" : i === 1 ? "silver" : "bronze", base: "velvet" })} width={130} height={130} alt="" />
+              <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+                <div style={{ display: "flex", fontSize: 28, lineHeight: 1.2, marginBottom: 10, color: "#8a6d1f" }}>{i === 0 ? "가장 많이 받은 상" : `${i + 1}위`}</div>
+                <div style={{ display: "flex", fontFamily: "Serif", fontSize: 50, lineHeight: 1.15 }}>{t.title}</div>
+              </div>
+              <div style={{ display: "flex", fontFamily: "Display", fontSize: 60, color: "#d0313f" }}>{`×${t.count}`}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-end", gap: 10, marginTop: 50, width: 800, height: 170, borderBottom: "16px solid #8b5a35" }}>
+          {show.map((t, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={i} src={trophyUri(t)} width={150} height={150} alt="" />
+          ))}
+        </div>
+        <div style={{ position: "absolute", bottom: 130, display: "flex", flexDirection: "column", alignItems: "center", padding: "34px 70px", borderRadius: 40, background: "#ff5a4e" }}>
+          <div style={{ display: "flex", fontFamily: "Display", fontSize: 64 }}>내년엔 너도 받아봐!</div>
+          <div style={{ display: "flex", fontSize: 36, marginTop: 8 }}>링크를 눌러 내 시상식을 열어보세요</div>
+        </div>
+      </Stage>
+    ),
+    {
+      width: 1080,
+      height: 1920,
+      fonts: await fonts(`${head}${o.name}님의시상식결과×0123456789내년엔너도받아봐!`, `${pill}가장많이받은상위링크를눌러내시상식을열어보세요0123456789`, titles),
+      headers: { "Cache-Control": "private, max-age=300" },
     },
   );
 }

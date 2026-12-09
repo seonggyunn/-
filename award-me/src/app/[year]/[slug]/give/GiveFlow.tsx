@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import { Trophy } from "@/components/Trophy";
 import { useToast } from "@/components/useToast";
 import { BASES, ITEMS, josa, LIMITS, METALS, PRESETS, type Base, type Kind, type Metal } from "@/lib/catalog";
+import { rememberGiven, shareLink } from "@/lib/share";
 import { ceremonyPath } from "@/lib/site";
 
 type Draft = { kind: Kind; metal: Metal; base: Base; title: string; touched: boolean; message: string; fromName: string };
 const INIT: Draft = { kind: "cup", metal: "gold", base: "wood", title: "", touched: false, message: "", fromName: "" };
 
-export function GiveFlow({ slug, name, year }: { slug: string; name: string; year: number }) {
+type Props = { slug: string; name: string; year: number; unlocked: boolean; full: boolean; siteUrl: string };
+
+export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
   const key = `give:${slug}`;
   const home = ceremonyPath(year, slug);
   const [d, setD] = useState<Draft>(INIT);
@@ -32,14 +35,30 @@ export function GiveFlow({ slug, name, year }: { slug: string; name: string; yea
     } catch {}
   }, [key, d, done]);
 
+  // 휴대폰 뒤로가기를 누르면 이전 단계로 가요 (첫 단계에서는 시상식으로 돌아가요).
+  useEffect(() => {
+    history.replaceState({ ...history.state, giveStep: 1 }, "");
+    const onPop = (e: PopStateEvent) => {
+      const s = (e.state as { giveStep?: number } | null)?.giveStep;
+      if (s) {
+        setStep(s);
+        window.scrollTo(0, 0);
+      }
+    };
+    addEventListener("popstate", onPop);
+    return () => removeEventListener("popstate", onPop);
+  }, []);
+
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const preset = ITEMS.find((i) => i.k === d.kind)?.t ?? "";
   const title = d.touched ? d.title : preset;
   const valid = !!(title.trim() && d.message.trim() && d.fromName.trim());
-  const go = (s: number) => {
-    setStep(s);
+  const next = () => {
+    history.pushState({ ...history.state, giveStep: step + 1 }, "");
+    setStep(step + 1);
     window.scrollTo(0, 0);
   };
+  const prev = () => history.back();
 
   const submit = async () => {
     if (!valid || sending) return;
@@ -50,11 +69,12 @@ export function GiveFlow({ slug, name, year }: { slug: string; name: string; yea
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ kind: d.kind, metal: d.metal, base: d.base, title, message: d.message, fromName: d.fromName }),
       });
-      const j = (await r.json().catch(() => ({}))) as { error?: string };
+      const j = (await r.json().catch(() => ({}))) as { error?: string; id?: string };
       if (!r.ok) return toast(j.error || "보내지 못했어요. 다시 시도해 주세요");
       try {
         sessionStorage.removeItem(key);
       } catch {}
+      if (j.id) rememberGiven(slug, j.id);
       setDone({ title: title.trim(), kind: d.kind, metal: d.metal, base: d.base });
       window.scrollTo(0, 0);
     } catch {
@@ -64,13 +84,33 @@ export function GiveFlow({ slug, name, year }: { slug: string; name: string; yea
     }
   };
 
+  if (full) {
+    return (
+      <>
+        <div className="done">
+          <Trophy k="clock" m="silver" b="marble" className="big" />
+          <h2>{name}님의 진열장이<br />가득 찼어요</h2>
+          <p>이 시상식에는 더 이상 트로피를 놓을 수 없어요.<br />대신 나만의 시상식을 열어보는 건 어때요?</p>
+        </div>
+        <div className="acts">
+          <Link className="btn ghost" href={home}>시상식 보러 가기</Link>
+          <Link className="btn hot" href="/">나도 시상식 열기</Link>
+        </div>
+      </>
+    );
+  }
+
   if (done) {
     return (
       <>
         <div className="done">
           <Trophy k={done.kind} m={done.metal} b={done.base} className="big" />
           <h2>{name}님에게<br />‘{done.title}’{josa(done.title)} 수여했어요!</h2>
-          <p>트로피가 진열장에 올라갔어요.<br />12월 31일 시상식 날, {name}님이 상장을 열어볼 거예요.</p>
+          <p>{unlocked ? <>시상식이 이미 열려서 {name}님이 바로 볼 수 있어요.</> : <>트로피가 진열장에 올라갔어요.<br />12월 31일 시상식 날, {name}님이 상장을 열어볼 거예요.</>}</p>
+          <button className="linkbtn" onClick={async () => {
+            const r = await shareLink(`${siteUrl || location.origin}${home}`, `${name}님의 ${year} 연말 시상식`, `${name}님에게 같이 상 주자! 🏆`);
+            if (r === "copied") toast("링크를 복사했어요! 친구들에게 보내주세요");
+          }}>다른 친구들에게도 알려주기 ›</button>
         </div>
         <div className="acts">
           <Link className="btn ghost" href={home}>시상식 보러 가기</Link>
@@ -146,7 +186,10 @@ export function GiveFlow({ slug, name, year }: { slug: string; name: string; yea
             </div>
             <div className="info">
               <span aria-hidden="true">ⓘ</span>
-              <span>이 시상식은 비공개로, 상 이름과 수여 이유는 {name}님에게만 보여요. 진열장에는 트로피와 닉네임만 보이고, 상장은 12월 31일에 공개돼요.</span>
+              <span>
+                이 시상식은 비공개로, 상 이름과 수여 이유는 {name}님에게만 보여요. 진열장에는 트로피와 닉네임만 보여요.
+                {unlocked ? " 시상식이 이미 열려서 보내면 바로 공개돼요." : " 상장은 12월 31일에 공개돼요."}
+              </span>
             </div>
           </>
         )}
@@ -155,10 +198,10 @@ export function GiveFlow({ slug, name, year }: { slug: string; name: string; yea
         {step === 1 ? (
           <Link className="btn back" href={home}>닫기</Link>
         ) : (
-          <button className="btn back" onClick={() => go(step - 1)}>이전</button>
+          <button className="btn back" onClick={prev}>이전</button>
         )}
         {step < 3 ? (
-          <button className="btn hot" onClick={() => go(step + 1)}>다음</button>
+          <button className="btn hot" onClick={next}>다음</button>
         ) : (
           <button className="btn hot" disabled={!valid || sending} onClick={submit}>{sending ? "보내는 중…" : "상장 수여하기"}</button>
         )}

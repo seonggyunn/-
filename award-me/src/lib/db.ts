@@ -1,6 +1,7 @@
 import "server-only";
 import postgres from "postgres";
 import { randomInt } from "node:crypto";
+import { cache } from "react";
 import type { Base, Kind, Metal } from "./catalog";
 
 // 서버에서만 접속해요. Supabase 의 Transaction pooler 주소를 쓰려면 prepare:false 가 필요해요.
@@ -48,11 +49,12 @@ export async function deleteUser(id: string) {
   await sql`delete from users where id = ${id}`;
 }
 
-export async function getCeremonyBySlug(slug: string): Promise<Ceremony | null> {
+/** 같은 요청 안(페이지 + 메타데이터 + 미리보기)에서는 한 번만 조회해요. */
+export const getCeremonyBySlug = cache(async (slug: string): Promise<Ceremony | null> => {
   if (!isSlug(slug)) return null;
   const [r] = await sql<CeremonyRow[]>`select id, slug, owner_id, year, name from ceremonies where slug = ${slug}`;
   return r ? toCeremony(r) : null;
-}
+});
 
 export async function getCeremonyForOwner(ownerId: string, year: number): Promise<Ceremony | null> {
   if (!isUuid(ownerId)) return null;
@@ -80,12 +82,30 @@ export async function createCeremony(ownerId: string, year: number, name: string
   throw new Error("시상식 주소를 만들지 못했어요");
 }
 
-export async function listAwards(ceremonyId: string): Promise<PublicAward[]> {
+export const listAwards = cache(async (ceremonyId: string): Promise<PublicAward[]> => {
   const rows = await sql<{ id: string; kind: Kind; metal: Metal; base: Base; from_name: string }[]>`
     select id, kind, metal, base, from_name from awards
     where ceremony_id = ${ceremonyId} and hidden = false
     order by created_at asc limit 600`;
   return rows.map((r) => ({ id: r.id, kind: r.kind, metal: r.metal, base: r.base, fromName: r.from_name }));
+});
+
+/** 공개 후 주인이 한꺼번에 보는 상장 전체 */
+export async function listCertificates(ceremonyId: string): Promise<FullAward[]> {
+  const rows = await sql<{ id: string; kind: Kind; metal: Metal; base: Base; from_name: string; title: string; message: string; created_at: Date }[]>`
+    select id, kind, metal, base, from_name, title, message, created_at from awards
+    where ceremony_id = ${ceremonyId} and hidden = false
+    order by created_at asc limit 600`;
+  return rows.map((r) => ({
+    id: r.id, kind: r.kind, metal: r.metal, base: r.base, fromName: r.from_name,
+    title: r.title, message: r.message, createdAt: r.created_at.toISOString(),
+  }));
+}
+
+/** 진열장이 꽉 찼는지 (숨긴 것도 자리를 차지해요) */
+export async function countAllAwards(ceremonyId: string) {
+  const [r] = await sql<{ n: number }[]>`select count(*)::int as n from awards where ceremony_id = ${ceremonyId}`;
+  return r.n;
 }
 
 /** 도배 방지용: 같은 사람이 최근에 보낸 수와 시상식 전체 수 */
