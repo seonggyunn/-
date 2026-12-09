@@ -1,0 +1,94 @@
+"use client";
+import Link from "next/link";
+import { signIn } from "next-auth/react";
+import { useState } from "react";
+import { Trophy } from "./Trophy";
+
+// 인스타그램·페이스북·카카오톡·네이버 앱 안의 브라우저. 구글은 이런 곳에서 로그인을 막아요.
+const IN_APP = /Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\/|DaumApps|everytimeApp/i;
+
+type Providers = { kakao: boolean; naver: boolean; google: boolean; dev: boolean };
+
+export function LoginScreen({ providers, error }: { providers: Providers; error: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [blocked, setBlocked] = useState<null | { android: boolean; href: string }>(null);
+  const [devName, setDevName] = useState("tester");
+  const go = (p: string, extra?: Record<string, string>) => {
+    setBusy(true);
+    signIn(p, { callbackUrl: "/" }, extra).catch(() => setBusy(false));
+  };
+  const google = () => {
+    const ua = navigator.userAgent;
+    if (IN_APP.test(ua)) {
+      const android = /Android/i.test(ua);
+      setBlocked({ android, href: `intent://${location.host}/#Intent;scheme=https;package=com.android.chrome;end` });
+      return;
+    }
+    go("google");
+  };
+  const none = !providers.kakao && !providers.naver && !providers.google && !providers.dev;
+
+  return (
+    <div className="login">
+      <h1>올해 나에게<br />상을 줘!</h1>
+      <p>친구들이 트로피와 상장을 주는 연말 시상식</p>
+      <Trophy k="cup" m="gold" b="velvet" className="big" />
+      {error ? <div className="err">로그인하지 못했어요. 다시 시도해 주세요.</div> : null}
+      <div className="sso">
+        {providers.kakao ? (
+          <button className="kk" disabled={busy} onClick={() => go("kakao")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7L5.6 21.5l4.3-2.9c.7.1 1.4.2 2.1.2 5.5 0 10-3.6 10-7.9S17.5 3 12 3z" fill="#3a1d1d" /></svg>
+            카카오로 계속하기
+          </button>
+        ) : null}
+        {providers.naver ? (
+          <button className="nv" disabled={busy} onClick={() => go("naver")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h5.6l4.9 7.3V3H20v18h-5.6l-4.9-7.3V21H4z" fill="#fff" /></svg>
+            네이버로 계속하기
+          </button>
+        ) : null}
+        {providers.google ? (
+          <button className="gg" disabled={busy} onClick={google}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.6a4.8 4.8 0 0 1-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.5z" /><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7A10 10 0 0 0 12 22z" /><path fill="#FBBC05" d="M6.2 13.6a6 6 0 0 1 0-3.8V7.1H2.7a10 10 0 0 0 0 9z" /><path fill="#EA4335" d="M12 5.9c1.5 0 2.9.5 4 1.5l3-3A10 10 0 0 0 2.7 7.1l3.5 2.7C7 7.7 9.3 5.9 12 5.9z" /></svg>
+            구글로 계속하기
+          </button>
+        ) : null}
+        {providers.dev ? (
+          <form className="form" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); go("dev", { name: devName }); }}>
+            <label htmlFor="devname">테스트 로그인 (로컬 개발 전용)</label>
+            <input id="devname" className="nick" value={devName} onChange={(e) => setDevName(e.target.value)} />
+            <button className="btn dv" disabled={busy}>테스트 계정으로 로그인</button>
+          </form>
+        ) : null}
+        {none ? <div className="err">로그인 방법이 아직 설정되지 않았어요. 환경변수에 카카오·네이버·구글 키를 넣어주세요.</div> : null}
+      </div>
+      <p className="fine">
+        로그인하면 <Link href="/terms">이용약관</Link>과 <Link href="/privacy">개인정보처리방침</Link>에 동의하는 거예요.<br />
+        이름·이메일·사진은 저장하지 않아요.
+      </p>
+
+      {blocked ? (
+        <div className="ov" role="dialog" aria-modal="true" aria-label="구글 로그인 안내">
+          <button className="dim" aria-label="닫기" onClick={() => setBlocked(null)} />
+          <div className="box">
+            <h3>앱 안에서는 구글 로그인이 막혀 있어요</h3>
+            <p>인스타그램·카카오톡 안의 브라우저에서는 구글이 로그인을 허용하지 않아요.</p>
+            {blocked.android ? (
+              <p>아래 버튼으로 크롬에서 열어 로그인해 주세요.</p>
+            ) : (
+              <p>오른쪽 위 <b>···</b> 메뉴를 누르고 <b>‘외부 브라우저에서 열기’</b>를 선택한 뒤 다시 로그인해 주세요.</p>
+            )}
+            <div className="row2">
+              {providers.kakao ? (
+                <button className="btn kk" onClick={() => { setBlocked(null); go("kakao"); }}>카카오로 로그인</button>
+              ) : (
+                <button className="btn back" onClick={() => setBlocked(null)}>닫기</button>
+              )}
+              {blocked.android ? <a className="btn hot" href={blocked.href}>크롬에서 열기</a> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
