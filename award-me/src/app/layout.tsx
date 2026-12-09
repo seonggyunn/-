@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXTAUTH_URL || "http://localhost:3000"),
+  metadataBase: new URL(SITE_URL || "http://localhost:3000"),
   title: "올해 나에게 상을 줘! · 연말 시상식",
   description: "친구들이 트로피와 상장을 수여해 주는 연말 시상식. 12월 31일에 한꺼번에 공개돼요.",
   openGraph: { type: "website", locale: "ko_KR", siteName: "어워드미" },

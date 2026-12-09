@@ -6,6 +6,10 @@ import NaverProvider from "next-auth/providers/naver";
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { upsertUser, userExists } from "./db";
+import { SITE_URL } from "./site";
+
+// SITE_URL 만 넣어도 로그인 콜백 주소가 대표 도메인으로 잡히게 해요.
+if (!process.env.NEXTAUTH_URL && SITE_URL) process.env.NEXTAUTH_URL = SITE_URL;
 
 /** 로컬 개발에서만 켤 수 있는 테스트 로그인. 운영 빌드(next build/start)에서는 항상 꺼져요. */
 export const devLoginEnabled = process.env.NODE_ENV !== "production" && process.env.ENABLE_DEV_LOGIN === "1";

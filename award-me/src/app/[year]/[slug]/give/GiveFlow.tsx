@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { Trophy } from "@/components/Trophy";
 import { useToast } from "@/components/useToast";
 import { BASES, ITEMS, josa, LIMITS, METALS, PRESETS, type Base, type Kind, type Metal } from "@/lib/catalog";
+import { ceremonyPath } from "@/lib/site";
 
 type Draft = { kind: Kind; metal: Metal; base: Base; title: string; touched: boolean; message: string; fromName: string };
 const INIT: Draft = { kind: "cup", metal: "gold", base: "wood", title: "", touched: false, message: "", fromName: "" };
 
 export function GiveFlow({ slug, name, year }: { slug: string; name: string; year: number }) {
   const key = `give:${slug}`;
+  const home = ceremonyPath(year, slug);
   const [d, setD] = useState<Draft>(INIT);
   const [step, setStep] = useState(1);
   const [tab, setTab] = useState(0);
@@ -71,7 +73,7 @@ export function GiveFlow({ slug, name, year }: { slug: string; name: string; yea
           <p>트로피가 진열장에 올라갔어요.<br />12월 31일 시상식 날, {name}님이 상장을 열어볼 거예요.</p>
         </div>
         <div className="acts">
-          <Link className="btn ghost" href={`/a/${slug}`}>시상식 보러 가기</Link>
+          <Link className="btn ghost" href={home}>시상식 보러 가기</Link>
           <Link className="btn hot" href="/">나도 시상식 열기</Link>
         </div>
       </>
@@ -151,7 +153,7 @@ export function GiveFlow({ slug, name, year }: { slug: string; name: string; yea
       </div>
       <div className="acts">
         {step === 1 ? (
-          <Link className="btn back" href={`/a/${slug}`}>닫기</Link>
+          <Link className="btn back" href={home}>닫기</Link>
         ) : (
           <button className="btn back" onClick={() => go(step - 1)}>이전</button>
         )}

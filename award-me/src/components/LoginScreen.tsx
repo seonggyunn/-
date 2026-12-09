@@ -13,9 +13,9 @@ export function LoginScreen({ providers, error }: { providers: Providers; error:
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<null | { android: boolean; href: string }>(null);
   const [devName, setDevName] = useState("tester");
-  const go = (p: string, extra?: Record<string, string>) => {
+  const go = (p: string, credentials?: Record<string, string>) => {
     setBusy(true);
-    signIn(p, { callbackUrl: "/" }, extra).catch(() => setBusy(false));
+    signIn(p, { callbackUrl: "/", ...credentials }).catch(() => setBusy(false));
   };
   const google = () => {
     const ua = navigator.userAgent;

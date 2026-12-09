@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Trophy } from "@/components/Trophy";
 import { getUserId } from "@/lib/auth";
 import { getCeremonyForOwner } from "@/lib/db";
+import { ceremonyPath } from "@/lib/site";
 import { seasonYear } from "@/lib/time";
 import { NewForm } from "./NewForm";
 
@@ -13,7 +14,7 @@ export default async function NewPage() {
   if (!uid) redirect("/");
   const year = seasonYear();
   const c = await getCeremonyForOwner(uid, year);
-  if (c) redirect(`/a/${c.slug}`);
+  if (c) redirect(ceremonyPath(c.year, c.slug));
   return (
     <main className="scr">
       <div className="login">

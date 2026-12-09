@@ -3,6 +3,7 @@ import { Banner } from "@/components/Banner";
 import { LoginScreen } from "@/components/LoginScreen";
 import { enabledProviders, getUserId } from "@/lib/auth";
 import { getCeremonyForOwner } from "@/lib/db";
+import { ceremonyPath } from "@/lib/site";
 import { seasonYear } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   const uid = await getUserId();
   if (uid) {
     const c = await getCeremonyForOwner(uid, seasonYear());
-    redirect(c ? `/a/${c.slug}` : "/new");
+    redirect(c ? ceremonyPath(c.year, c.slug) : "/new");
   }
   const { error } = await searchParams;
   return (

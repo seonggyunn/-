@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Banner } from "@/components/Banner";
 import { getUserId } from "@/lib/auth";
 import { getCeremonyBySlug, listAwards } from "@/lib/db";
+import { ceremonyFromParams } from "@/lib/route";
+import { ceremonyPath, SITE_URL } from "@/lib/site";
 import { daysLeft, isUnlocked } from "@/lib/time";
 import { CeremonyView } from "./CeremonyView";
 
 export const dynamic = "force-dynamic";
 
-type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ welcome?: string }> };
+type P = { params: Promise<{ year: string; slug: string }>; searchParams: Promise<{ welcome?: string }> };
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { slug } = await params;
@@ -16,13 +17,21 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   if (!c) return { title: "시상식을 찾을 수 없어요" };
   const title = `${c.name}님의 ${c.year} 연말 시상식`;
   const description = "트로피와 상장을 수여해 주세요! 12월 31일에 한꺼번에 공개돼요.";
-  return { title, description, openGraph: { title, description }, twitter: { card: "summary_large_image", title, description } };
+  const url = ceremonyPath(c.year, c.slug);
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    // 개인 시상식은 검색엔진에 올리지 않아요. 링크 미리보기(og)는 그대로 나와요.
+    robots: { index: false, follow: false },
+    openGraph: { title, description, url },
+    twitter: { card: "summary_large_image", title, description },
+  };
 }
 
 export default async function CeremonyPage({ params, searchParams }: P) {
-  const { slug } = await params;
-  const c = await getCeremonyBySlug(slug);
-  if (!c) notFound();
+  const { year, slug } = await params;
+  const c = await ceremonyFromParams(year, slug);
   const [uid, awards, sp] = await Promise.all([getUserId(), listAwards(c.id), searchParams]);
   const isOwner = uid === c.ownerId;
   return (
@@ -38,6 +47,7 @@ export default async function CeremonyPage({ params, searchParams }: P) {
         unlocked={isUnlocked(c.year)}
         days={daysLeft(c.year)}
         welcome={isOwner && sp.welcome === "1"}
+        siteUrl={SITE_URL}
       />
     </main>
   );

@@ -9,6 +9,7 @@ import { Stage } from "@/components/Stage";
 import { Trophy } from "@/components/Trophy";
 import { useToast } from "@/components/useToast";
 import { PER_PAGE, type Base, type Kind, type Metal } from "@/lib/catalog";
+import { ceremonyPath } from "@/lib/site";
 
 type A = { id: string; kind: Kind; metal: Metal; base: Base; fromName: string };
 type Cert = A & { title: string; message: string; createdAt: string };
@@ -17,6 +18,8 @@ type Modal = null | { t: "cert"; a: Cert } | { t: "story"; welcome?: boolean } |
 type Props = {
   slug: string; name: string; year: number; awards: A[];
   isOwner: boolean; loggedIn: boolean; unlocked: boolean; days: number; welcome: boolean;
+  /** 대표 도메인 (예: https://sangjwo.me). 비어 있으면 지금 주소를 써요. */
+  siteUrl: string;
 };
 
 const kstDate = (iso: string) =>
@@ -54,14 +57,15 @@ export function CeremonyView(p: Props) {
   const pages = Math.max(1, Math.ceil(n / PER_PAGE));
   const pg = Math.min(page, pages - 1);
   const list = awards.slice(pg * PER_PAGE, pg * PER_PAGE + PER_PAGE);
+  const path = ceremonyPath(p.year, p.slug);
   const storySrc = `/api/story/${p.slug}?n=${n}`;
 
   useEffect(() => {
     if (p.welcome) {
       setModal({ t: "story", welcome: true });
-      history.replaceState(null, "", `/a/${p.slug}`);
+      history.replaceState(null, "", path);
     }
-  }, [p.welcome, p.slug]);
+  }, [p.welcome, path]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -76,11 +80,12 @@ export function CeremonyView(p: Props) {
 
   const copy = useCallback(async () => {
     setDrawer(false);
-    const u = `${location.origin}/a/${p.slug}`;
+    // 어느 주소로 들어왔든 대표 도메인 링크를 복사해요.
+    const u = `${p.siteUrl || location.origin}${path}`;
     const ok = await navigator.clipboard?.writeText(u).then(() => true, () => false);
     if (ok || legacyCopy(u)) toast("링크를 복사했어요! 스토리 링크 스티커나 프로필에 붙여넣어 주세요");
     else toast(`이 주소를 복사해 주세요: ${u}`);
-  }, [p.slug, toast]);
+  }, [p.siteUrl, path, toast]);
 
   const hide = async (a: A) => {
     const idx = awards.findIndex((x) => x.id === a.id);
@@ -151,7 +156,7 @@ export function CeremonyView(p: Props) {
   const sub = !n
     ? p.isOwner ? "아직 도착한 상장이 없어요. 링크를 공유해 보세요!" : "첫 번째 상을 수여해 주세요!"
     : p.isOwner ? `🏆 상장 ${n}개가 도착했어요!` : "👀 여러 개의 상장이 도착했어요!";
-  const giveHref = `/a/${p.slug}/give`;
+  const giveHref = `${path}/give`;
 
   return (
     <>
