@@ -15,9 +15,12 @@ async function post(path: string, fields: Record<string, string>) {
   return j.url;
 }
 
-/** 카카오·네이버·구글은 해당 로그인 화면으로, 테스트 로그인은 바로 로그인 */
+// 아이디·열쇠를 직접 보내는 방식(로그인 없이 시작, 로컬 테스트 로그인)
+const CREDENTIALS = new Set(["guest", "dev"]);
+
+/** 카카오·네이버·구글은 해당 로그인 화면으로, 열쇠·테스트 로그인은 바로 로그인 */
 export async function signIn(provider: string, callbackUrl = "/", credentials: Record<string, string> = {}) {
-  const path = provider === "dev" ? `/api/auth/callback/${provider}` : `/api/auth/signin/${provider}`;
+  const path = CREDENTIALS.has(provider) ? `/api/auth/callback/${provider}` : `/api/auth/signin/${provider}`;
   const url = await post(path, { callbackUrl, ...credentials });
   window.location.href = url ?? callbackUrl;
 }

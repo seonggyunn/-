@@ -2,6 +2,7 @@ import "server-only";
 import type { NextAuthOptions } from "next-auth";
 import { getServerSession } from "next-auth";
 import { cache } from "react";
+import { createHash } from "node:crypto";
 import KakaoProvider from "next-auth/providers/kakao";
 import NaverProvider from "next-auth/providers/naver";
 import GoogleProvider from "next-auth/providers/google";
@@ -21,10 +22,27 @@ export const enabledProviders = {
   naver: !!(env.NAVER_CLIENT_ID && env.NAVER_CLIENT_SECRET),
   google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
   dev: devLoginEnabled,
+  /** 로그인 없이 시작 (기기에 저장한 열쇠로 주인 확인). 항상 켜져 있어요. */
+  guest: true,
 };
+
+/** 열쇠 모양: 영문·숫자·-_ 40~64자 (브라우저에서 무작위 32바이트로 만들어요) */
+export const GUEST_KEY = /^[A-Za-z0-9_-]{40,64}$/;
 export type EnabledProviders = typeof enabledProviders;
 
-const providers: NextAuthOptions["providers"] = [];
+const providers: NextAuthOptions["providers"] = [
+  CredentialsProvider({
+    id: "guest",
+    name: "로그인 없이 시작",
+    credentials: { key: { label: "열쇠", type: "text" } },
+    async authorize(c) {
+      const key = String(c?.key ?? "");
+      if (!GUEST_KEY.test(key)) return null;
+      // 열쇠 자체는 저장하지 않고, 되돌릴 수 없는 해시만 사용자 번호로 써요.
+      return { id: createHash("sha256").update(`guest|${key}`).digest("hex") };
+    },
+  }),
+];
 if (enabledProviders.kakao)
   providers.push(KakaoProvider({ clientId: env.KAKAO_CLIENT_ID!, clientSecret: env.KAKAO_CLIENT_SECRET! }));
 if (enabledProviders.naver)

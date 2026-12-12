@@ -12,6 +12,7 @@ import { Stage } from "@/components/Stage";
 import { Trophy } from "@/components/Trophy";
 import { useToast } from "@/components/useToast";
 import { clip, LIMITS } from "@/lib/catalog";
+import { forgetKey, keyLink, savedKey } from "@/lib/guest";
 import { copyText, givenIds, shareLink } from "@/lib/share";
 import { ceremonyPath } from "@/lib/site";
 
@@ -21,6 +22,7 @@ type Modal =
   | { t: "faq" }
   | { t: "leave" }
   | { t: "rename" }
+  | { t: "key" }
   | { t: "locked"; a: ShelfAward };
 
 type Props = {
@@ -46,6 +48,7 @@ export function CeremonyView(p: Props) {
   const [focus, setFocus] = useState<{ id: string; key: number } | null>(null);
   const [imgReady, setImgReady] = useState(false);
   const [newName, setNewName] = useState(p.name);
+  const [ownerKey, setOwnerKey] = useState<string | null>(null);
   const [toastNode, toast] = useToast();
   const known = useRef(new Set(p.awards.map((a) => a.id)));
 
@@ -58,6 +61,7 @@ export function CeremonyView(p: Props) {
 
   // 첫 방문 환영 시트, 공개 후 첫 방문 개막 화면, 내가 준 트로피 표시 (브라우저에서만)
   useEffect(() => {
+    if (p.isOwner) setOwnerKey(savedKey());
     if (p.welcome) {
       setModal({ t: "story", welcome: true });
       history.replaceState(history.state, "", path);
@@ -218,6 +222,7 @@ export function CeremonyView(p: Props) {
       setBusy(false);
       return toast("탈퇴하지 못했어요. 다시 시도해 주세요");
     }
+    forgetKey();
     await signOut("/?bye=1");
   };
 
@@ -294,6 +299,7 @@ export function CeremonyView(p: Props) {
         onCopy={copy}
         onLeave={() => { setDrawer(false); setModal({ t: "leave" }); }}
         onRename={p.isOwner ? () => { setDrawer(false); setNewName(name); setModal({ t: "rename" }); } : undefined}
+        onKey={p.isOwner ? () => { setDrawer(false); setModal({ t: "key" }); } : undefined}
       />
 
       {opening ? (
@@ -352,6 +358,9 @@ export function CeremonyView(p: Props) {
             <li>시상식 링크를 복사하세요</li>
             <li>인스타 스토리에 이미지를 올리고 <b>링크 스티커</b>에 붙여넣으면 끝!</li>
           </ol>
+          {modal.welcome && ownerKey ? (
+            <p className="fine2">💡 다른 폰이나 브라우저에서도 관리하려면 메뉴 ☰ → ‘다른 기기에서 관리하기’에서 열쇠 링크를 보관하세요.</p>
+          ) : null}
         </Sheet>
       ) : null}
 
@@ -367,6 +376,31 @@ export function CeremonyView(p: Props) {
               <button className="btn hot" disabled={busy || !newName.trim()}>바꾸기</button>
             </div>
           </form>
+        </Sheet>
+      ) : null}
+
+      {modal?.t === "key" ? (
+        <Sheet label="다른 기기에서 관리하기" onClose={() => setModal(null)}>
+          <h3>다른 기기에서 관리하기</h3>
+          {ownerKey ? (
+            <>
+              <p>이 <b>열쇠 링크</b>를 다른 폰이나 브라우저에서 열면 내 시상식 주인으로 들어가요. 인스타 앱 안에서 만들었다면 사파리·크롬에서 볼 때도 필요해요.</p>
+              <p className="fine2">⚠️ 이 링크를 가진 사람은 누구나 내 시상식을 관리할 수 있어요. 스토리나 단톡방에 올리지 말고, 나에게 보내기나 메모장에 보관하세요.</p>
+              <div className="row2">
+                <button className="btn back" onClick={() => setModal(null)}>닫기</button>
+                <button className="btn hot" data-autofocus onClick={async () => {
+                  const u = keyLink(p.siteUrl || location.origin, ownerKey);
+                  toast((await copyText(u)) ? "열쇠 링크를 복사했어요. 나만 보관하세요!" : "복사하지 못했어요. 다시 시도해 주세요");
+                }}>열쇠 링크 복사</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>카카오·네이버·구글로 로그인했다면 다른 기기에서도 같은 계정으로 로그인하면 돼요.</p>
+              <p>로그인 없이 만들었다면, 처음 시상식을 만든 기기에서 이 메뉴를 열어 열쇠 링크를 복사해 주세요.</p>
+              <div className="row2"><button className="btn hot" onClick={() => setModal(null)}>확인</button></div>
+            </>
+          )}
         </Sheet>
       ) : null}
 

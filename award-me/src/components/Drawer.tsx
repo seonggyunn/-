@@ -11,9 +11,11 @@ type Props = {
   onLeave: () => void;
   /** 주인에게만: 시상식 이름 바꾸기 */
   onRename?: () => void;
+  /** 주인에게만: 다른 기기에서 관리하기 (열쇠 링크) */
+  onKey?: () => void;
 };
 
-function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename }: Props) {
+function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename, onKey }: Props) {
   const ref = useDialog<HTMLElement>(onClose);
   const contact = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
   return (
@@ -22,6 +24,7 @@ function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename }: Props) {
       <Link className="it lg" href="/">{loggedIn ? "내 시상식 ›" : "로그인 / 회원가입 ›"}</Link>
       <hr />
       {onRename ? <button className="it" onClick={onRename}>시상식 이름 바꾸기</button> : null}
+      {onKey ? <button className="it" onClick={onKey}>다른 기기에서 관리하기</button> : null}
       {onCopy ? <button className="it" onClick={onCopy}>이 시상식 링크 복사</button> : null}
       <button className="it" onClick={onFaq}>자주 묻는 질문</button>
       {loggedIn ? (

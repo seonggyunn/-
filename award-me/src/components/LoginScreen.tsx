@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { signIn } from "@/lib/auth-client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { forgetKey, newKey, saveKey, savedKey } from "@/lib/guest";
 import { copyText } from "@/lib/share";
 import { Sheet } from "./Sheet";
 import { Trophy } from "./Trophy";
@@ -9,13 +10,24 @@ import { Trophy } from "./Trophy";
 // 인스타그램·페이스북·카카오톡·네이버 앱 안의 브라우저. 구글은 이런 곳에서 로그인을 막아요.
 const IN_APP = /Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\/|DaumApps|everytimeApp/i;
 
-type Providers = { kakao: boolean; naver: boolean; google: boolean; dev: boolean };
+type Providers = { kakao: boolean; naver: boolean; google: boolean; dev: boolean; guest: boolean };
 
 export function LoginScreen({ providers, error, bye }: { providers: Providers; error: boolean; bye?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [blocked, setBlocked] = useState<null | { android: boolean; href: string }>(null);
   const [devName, setDevName] = useState("tester");
+  const [hasKey, setHasKey] = useState(false);
+  useEffect(() => {
+    // 탈퇴하고 왔으면 이 기기의 열쇠도 지워요.
+    if (bye) forgetKey();
+    setHasKey(!!savedKey());
+  }, [bye]);
+  const startGuest = () => {
+    const k = savedKey() ?? newKey();
+    saveKey(k);
+    go("guest", { key: k });
+  };
   const go = (p: string, credentials?: Record<string, string>) => {
     setBusy(true);
     signIn(p, "/", credentials).catch(() => setBusy(false));
@@ -29,7 +41,7 @@ export function LoginScreen({ providers, error, bye }: { providers: Providers; e
     }
     go("google");
   };
-  const none = !providers.kakao && !providers.naver && !providers.google && !providers.dev;
+  const social = providers.kakao || providers.naver || providers.google;
 
   return (
     <div className="login">
@@ -39,6 +51,10 @@ export function LoginScreen({ providers, error, bye }: { providers: Providers; e
       {error ? <div className="err" role="alert">로그인하지 못했어요. 다시 시도해 주세요.</div> : null}
       {bye ? <div className="ok" role="status">탈퇴했어요. 시상식과 받은 상장을 모두 지웠어요. 그동안 고마웠어요!</div> : null}
       <div className="sso">
+        <button className="btn hot" disabled={busy} onClick={startGuest}>
+          {hasKey ? "이 기기의 내 시상식으로 들어가기" : "로그인 없이 바로 시작하기"}
+        </button>
+        {social ? <p className="or">또는</p> : null}
         {providers.kakao ? (
           <button className="kk" disabled={busy} onClick={() => go("kakao")}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7L5.6 21.5l4.3-2.9c.7.1 1.4.2 2.1.2 5.5 0 10-3.6 10-7.9S17.5 3 12 3z" fill="#3a1d1d" /></svg>
@@ -64,11 +80,10 @@ export function LoginScreen({ providers, error, bye }: { providers: Providers; e
             <button className="btn dv" disabled={busy}>테스트 계정으로 로그인</button>
           </form>
         ) : null}
-        {none ? <div className="err">로그인 방법이 아직 설정되지 않았어요. 환경변수에 카카오·네이버·구글 키를 넣어주세요.</div> : null}
       </div>
       <p className="fine">
-        로그인하면 <Link href="/terms">이용약관</Link>과 <Link href="/privacy">개인정보처리방침</Link>에 동의하는 거예요.<br />
-        이름·이메일·사진은 저장하지 않아요.
+        로그인 없이 시작하면 이 기기에 ‘열쇠’가 저장돼요. 다른 기기에서도 관리하려면 메뉴의 열쇠 링크를 보관하세요.<br />
+        시작하면 <Link href="/terms">이용약관</Link>과 <Link href="/privacy">개인정보처리방침</Link>에 동의하는 거예요. 이름·이메일·사진은 저장하지 않아요.
       </p>
 
       {blocked ? (

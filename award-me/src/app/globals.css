@@ -281,3 +281,5 @@ button.pill { border: 0; font: inherit; font-size: 14px; cursor: pointer; min-he
 }
 .carhd b, .carhd span, .carhd .hidebtn { white-space: nowrap; }
 @media (max-width: 360px) { .carhd b { display: none; } .carhd { gap: 8px; } }
+.sso .btn { width: 100%; }
+.or { margin: 2px 0 0; color: var(--mute); font-size: 14px; }
