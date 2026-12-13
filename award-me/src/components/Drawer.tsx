@@ -13,9 +13,13 @@ type Props = {
   onRename?: () => void;
   /** 주인에게만: 다른 기기에서 관리하기 (열쇠 링크) */
   onKey?: () => void;
+  /** 주인에게만, 공개 전: 12월 31일 공개 알림을 캘린더에 넣는 파일 주소 */
+  calendarHref?: string;
+  /** 주인에게만: 숨긴 상·차단 관리 */
+  onHidden?: () => void;
 };
 
-function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename, onKey }: Props) {
+function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename, onKey, calendarHref, onHidden }: Props) {
   const ref = useDialog<HTMLElement>(onClose);
   const contact = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
   return (
@@ -25,6 +29,8 @@ function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename, onKey }: P
       <hr />
       {onRename ? <button className="it" onClick={onRename}>시상식 이름 바꾸기</button> : null}
       {onKey ? <button className="it" onClick={onKey}>다른 기기에서 관리하기</button> : null}
+      {calendarHref ? <a className="it" href={calendarHref} download onClick={onClose}>12월 31일 공개 알림 받기 (캘린더)</a> : null}
+      {onHidden ? <button className="it" onClick={onHidden}>숨긴 상·차단 관리</button> : null}
       {onCopy ? <button className="it" onClick={onCopy}>이 시상식 링크 복사</button> : null}
       <button className="it" onClick={onFaq}>자주 묻는 질문</button>
       {loggedIn ? (

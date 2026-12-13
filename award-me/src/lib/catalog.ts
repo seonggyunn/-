@@ -35,15 +35,16 @@ export type Kind = (typeof ITEMS)[number]["k"];
 export type Metal = keyof typeof METALS;
 export type Base = keyof typeof BASES;
 
-export const LIMITS = { name: 8, title: 14, message: 500, from: 8 } as const;
+export const LIMITS = { name: 8, title: 14, message: 500, from: 8, note: 30 } as const;
 /** 시상식 하나에 놓일 수 있는 최대 트로피 수 */
 export const MAX_AWARDS = 500;
 /** 진열장 한 칸에 보이는 트로피 수 */
 export const PER_PAGE = 12;
 
 export const isKind = (v: unknown): v is Kind => ITEMS.some((i) => i.k === v);
-export const isMetal = (v: unknown): v is Metal => typeof v === "string" && v in METALS;
-export const isBase = (v: unknown): v is Base => typeof v === "string" && v in BASES;
+// Object.hasOwn: "toString" 같은 객체 기본 이름이 통과하지 않게
+export const isMetal = (v: unknown): v is Metal => typeof v === "string" && Object.hasOwn(METALS, v);
+export const isBase = (v: unknown): v is Base => typeof v === "string" && Object.hasOwn(BASES, v);
 
 /** 글자 수 (이모지 하나를 한 글자로 셈, DB의 char_length 와 같은 기준) */
 export const len = (s: string) => Array.from(s).length;

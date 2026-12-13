@@ -35,6 +35,29 @@ export async function shareLink(url: string, title: string, text: string): Promi
   return (await copyText(url)) ? "copied" : "failed";
 }
 
+/**
+ * 주인 재방문 알림: 지난번에 마지막으로 본 트로피 뒤로 몇 개가 새로 왔는지.
+ * 개수만 비교하면 숨긴 만큼 새 상을 놓쳐서, 마지막으로 본 트로피 id 를 기억해요.
+ */
+export function newSince(slug: string, awards: { id: string }[]): number {
+  try {
+    const raw = localStorage.getItem(`seen:${slug}`);
+    if (raw === null) return 0;
+    const v = JSON.parse(raw) as { last?: string; n?: number } | number;
+    if (typeof v === "number") return Math.max(0, awards.length - v);
+    const i = v.last ? awards.findIndex((a) => a.id === v.last) : -1;
+    if (i >= 0) return awards.length - i - 1;
+    return Math.max(0, awards.length - (v.n ?? awards.length));
+  } catch {
+    return 0;
+  }
+}
+export function markSeen(slug: string, awards: { id: string }[]) {
+  try {
+    localStorage.setItem(`seen:${slug}`, JSON.stringify({ last: awards.at(-1)?.id ?? "", n: awards.length }));
+  } catch {}
+}
+
 /** 이 브라우저에서 내가 준 트로피 id 목록 (로그인 없이 ‘내가 준 상’ 표시용) */
 export function givenIds(slug: string): string[] {
   try {

@@ -3,6 +3,7 @@ import { ImageResponse } from "next/og";
 import type { Base, Kind, Metal } from "./catalog";
 import { rankLabel, rankMetal, type Ranked } from "./summary";
 import { trophySvg } from "./trophy";
+import { SITE_URL } from "./site";
 
 type T = { kind: Kind; metal: Metal; base: Base };
 
@@ -75,6 +76,26 @@ const titleSize = (text: string, max: number) => Math.min(max, Math.floor(760 / 
 const SAFE_TOP = 250;
 const SAFE_BOTTOM = 260;
 
+/** 이미지에 적는 서비스 주소 (사칭·비슷한 사이트와 구별되게). SITE_URL 이 없으면 비워요. */
+const HOST = (() => {
+  try {
+    return SITE_URL ? new URL(SITE_URL).host : "";
+  } catch {
+    return "";
+  }
+})();
+
+/** 아래쪽 빨간 버튼: 큰 글씨 + 작은 설명 + 서비스 주소 */
+function Cta({ big, small }: { big: string; small: string }) {
+  return (
+    <div style={{ position: "absolute", bottom: SAFE_BOTTOM, display: "flex", flexDirection: "column", alignItems: "center", padding: "30px 64px", borderRadius: 40, background: "#ff5a4e" }}>
+      <div style={{ display: "flex", fontFamily: "Display", fontSize: 60 }}>{big}</div>
+      <div style={{ display: "flex", fontSize: 34, marginTop: 6 }}>{small}</div>
+      {HOST ? <div style={{ display: "flex", fontSize: 28, marginTop: 8, color: "#ffe2dc" }}>{HOST}</div> : null}
+    </div>
+  );
+}
+
 /** 인스타 스토리용 1080×1920 이미지 */
 export async function storyImage(o: { name: string; year: number; count: number; trophies: T[] }) {
   const head = `${o.year} AWARDS`;
@@ -104,16 +125,13 @@ export async function storyImage(o: { name: string; year: number; count: number;
             </div>
           ))}
         </div>
-        <div style={{ position: "absolute", bottom: SAFE_BOTTOM, display: "flex", flexDirection: "column", alignItems: "center", padding: "30px 64px", borderRadius: 40, background: "#ff5a4e" }}>
-          <div style={{ display: "flex", fontFamily: "Display", fontSize: 60 }}>나에게도 상을 줘!</div>
-          <div style={{ display: "flex", fontSize: 34, marginTop: 6 }}>링크를 눌러 트로피를 수여해 주세요</div>
-        </div>
+        <Cta big="나에게도 상을 줘!" small="링크를 눌러 트로피를 수여해 주세요" />
       </Stage>
     ),
     {
       width: 1080,
       height: 1920,
-      fonts: await fonts(`${head}${line1}연말시상식나에게도상을줘!`, `${pill}링크를눌러트로피를수여해주세요`),
+      fonts: await fonts(`${head}${line1}연말시상식나에게도상을줘!`, `${pill}링크를눌러트로피를수여해주세요${HOST}`),
       headers: { "Cache-Control": "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400" },
     },
   );
@@ -154,16 +172,73 @@ export async function resultImage(o: { name: string; year: number; total: number
             <img key={i} src={trophyUri(t)} width={132} height={132} alt="" />
           ))}
         </div>
-        <div style={{ position: "absolute", bottom: SAFE_BOTTOM, display: "flex", flexDirection: "column", alignItems: "center", padding: "30px 64px", borderRadius: 40, background: "#ff5a4e" }}>
-          <div style={{ display: "flex", fontFamily: "Display", fontSize: 60 }}>내년엔 너도 받아봐!</div>
-          <div style={{ display: "flex", fontSize: 34, marginTop: 6 }}>링크를 눌러 내 시상식을 열어보세요</div>
-        </div>
+        <Cta big="내년엔 너도 받아봐!" small="링크를 눌러 내 시상식을 열어보세요" />
       </Stage>
     ),
     {
       width: 1080,
       height: 1920,
-      fonts: await fonts(`${head}${line1}시상식결과×0123456789내년엔너도받아봐!`, `${pill}${labels.join("")}링크를눌러내시상식을열어보세요0123456789`, top.map((t) => t.title).join("")),
+      fonts: await fonts(`${head}${line1}시상식결과×0123456789내년엔너도받아봐!`, `${pill}${labels.join("")}링크를눌러내시상식을열어보세요0123456789${HOST}`, top.map((t) => t.title).join("")),
+      headers: { "Cache-Control": "private, max-age=300" },
+    },
+  );
+}
+
+/** 긴 수여 이유를 그림에 들어갈 만큼 줄여요 (빈 줄 정리, 최대 글자 수, 줄 수) */
+function shortMessage(s: string, maxChars = 150, maxLines = 6) {
+  let lines = s.replace(/\n{2,}/g, "\n").split("\n");
+  let cut = lines.length > maxLines;
+  lines = lines.slice(0, maxLines);
+  let out = lines.join("\n");
+  if (Array.from(out).length > maxChars) {
+    out = Array.from(out).slice(0, maxChars).join("").trimEnd();
+    cut = true;
+  }
+  return cut ? `${out}…` : out;
+}
+
+/**
+ * 공개 후 주인이 상장 한 장을 골라 자랑하는 이미지 (1080×1920). 주인만 만들 수 있어요.
+ * 보낸 사람 닉네임은 기본으로 가리고, 주인이 고르면 넣어요.
+ */
+export async function certImage(o: { name: string; year: number; award: T & { title: string }; message: string; from: string; note: string }) {
+  const head = `${o.year} AWARDS`;
+  // 수상 소감이 있으면 아래 공간이 줄어서 이유를 더 짧게 줄여요 (아래 버튼에 가리지 않게).
+  const msg = o.message ? (o.note ? shortMessage(o.message, 100, 4) : shortMessage(o.message, 150, 6)) : "";
+  const msgSize = Array.from(msg).length > 90 ? 36 : 40;
+  const titleSz = Array.from(o.award.title).length > 10 ? 64 : 76;
+  return new ImageResponse(
+    (
+      <Stage w={1080} h={1920} curtain={110}>
+        <div style={{ display: "flex", marginTop: SAFE_TOP - 10, fontFamily: "Display", fontSize: 52, color: "#f3c43f", letterSpacing: 4 }}>{head}</div>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", position: "relative", width: 820, marginTop: 60, padding: "60px 56px 40px", borderRadius: 28, background: "#fbf7ec", color: "#1d2340", border: "6px solid #c8a24a", boxShadow: "inset 0 0 0 10px #fbf7ec, inset 0 0 0 12px #e2cc8c" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={trophyUri(o.award)} width={170} height={170} alt="" style={{ position: "absolute", right: -20, top: -96 }} />
+          <div style={{ display: "flex", fontFamily: "Serif", fontSize: 64, letterSpacing: 24 }}>상장</div>
+          <div style={{ display: "flex", fontFamily: "Serif", fontSize: titleSz, marginTop: 26, textAlign: "center", wordBreak: "break-all" }}>{o.award.title}</div>
+          <div style={{ display: "flex", fontSize: 34, marginTop: 18, color: "#4b5070" }}>{`받는 사람 · ${o.name}`}</div>
+          {msg ? (
+            <div style={{ display: "flex", fontFamily: "Serif", fontSize: msgSize, lineHeight: 1.55, marginTop: 30, whiteSpace: "pre-wrap", wordBreak: "break-all", width: "100%" }}>{msg}</div>
+          ) : null}
+          <div style={{ display: "flex", alignSelf: "flex-end", fontFamily: "Serif", fontSize: 38, marginTop: 30 }}>{o.from ? `From. ${o.from}` : "From. 친구"}</div>
+        </div>
+        {o.note ? (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 32, maxWidth: 820, padding: "18px 40px", borderRadius: 30, background: "rgba(255,255,255,0.14)" }}>
+            <div style={{ display: "flex", fontSize: 28, color: "#ffd78a" }}>수상 소감</div>
+            <div style={{ display: "flex", fontSize: 40, marginTop: 6, textAlign: "center", wordBreak: "break-all" }}>{`“${o.note}”`}</div>
+          </div>
+        ) : null}
+        <Cta big="나도 상 받고 싶다면?" small="링크를 눌러 내 시상식을 열어보세요" />
+      </Stage>
+    ),
+    {
+      width: 1080,
+      height: 1920,
+      fonts: await fonts(
+        `${head}나도상받고싶다면?`,
+        `받는사람·${o.name}수상소감“”${o.note}링크를눌러내시상식을열어보세요${HOST}`,
+        `상장${o.award.title}${msg}From.${o.from}친구`,
+      ),
       headers: { "Cache-Control": "private, max-age=300" },
     },
   );

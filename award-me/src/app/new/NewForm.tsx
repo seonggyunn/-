@@ -3,9 +3,10 @@ import { useActionState, useState } from "react";
 import { clip, len, LIMITS } from "@/lib/catalog";
 import { openCeremony } from "./actions";
 
-export function NewForm() {
+/** initial: 친구에게 상을 주고 바로 넘어왔을 때, 그때 쓴 닉네임을 미리 채워둬요. */
+export function NewForm({ initial = "" }: { initial?: string }) {
   const [state, action, pending] = useActionState(openCeremony, null);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initial);
   return (
     <form className="form" action={action}>
       <label htmlFor="name">시상식에서 불릴 이름 ({len(name)}/{LIMITS.name}자)</label>

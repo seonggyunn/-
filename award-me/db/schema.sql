@@ -46,3 +46,19 @@ alter table awards     enable row level security;
 -- 2026-12 추가: 브라우저 단위 도배 방지 (같은 와이파이·통신사 IP 를 쓰는 친구들이 막히지 않게)
 alter table awards add column if not exists client_hash text;
 create index if not exists awards_client_idx on awards (client_hash, created_at);
+
+-- 2026-12 추가 (유사 서비스 비교 후 보완)
+-- flagged: 상장 제목·이유에 심한 욕설·위협, 연락처·계좌·링크가 있으면 표시해 두고, 공개 때 흐리게 보여줘요.
+-- anon: 보낸 사람이 '진열장에는 익명'을 고르면 닉네임은 주인에게만 보여요.
+alter table awards add column if not exists flagged boolean not null default false;
+alter table awards add column if not exists anon boolean not null default false;
+create index if not exists awards_recent_idx on awards (ceremony_id, created_at desc);
+
+-- 주인이 차단한 보낸 사람 (브라우저 단위). 차단된 브라우저가 보낸 상은 진열장에 올라가지 않아요.
+create table if not exists blocks (
+  ceremony_id uuid not null references ceremonies(id) on delete cascade,
+  client_hash text not null,
+  created_at  timestamptz not null default now(),
+  primary key (ceremony_id, client_hash)
+);
+alter table blocks enable row level security;

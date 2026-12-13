@@ -68,6 +68,14 @@ export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 24 * 90 },
   pages: { signIn: "/", error: "/" },
   callbacks: {
+    // 로그인 뒤 이동은 우리 사이트 안으로만. 주소 모양이 이상해도 오류 대신 첫 화면으로 보내요.
+    async redirect({ url, baseUrl }) {
+      try {
+        if (url.startsWith("/") && !url.startsWith("//")) return `${baseUrl}${url}`;
+        if (new URL(url).origin === new URL(baseUrl).origin) return url;
+      } catch {}
+      return baseUrl;
+    },
     async jwt({ token, account }) {
       if (account) {
         // 카카오/네이버/구글이 주는 고유번호만 써서 내부 사용자 id 를 만들어요. 이름·이메일·사진은 버려요.
