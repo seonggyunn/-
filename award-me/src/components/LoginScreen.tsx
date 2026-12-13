@@ -41,6 +41,8 @@ export function LoginScreen({ providers, error, bye, autoStart, next = "/", tota
     // 처음 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bye]);
+  /** 친구 완료 화면에서 이름을 넘겨받아 왔으면(/?start=1&name=…) 폼으로 시작할 때도 같이 넘겨요 */
+  const startName = next.startsWith("/new?") ? new URLSearchParams(next.slice(5)).get("name") : null;
   const startGuest = () => {
     const k = savedKey() ?? newKey();
     saveKey(k);
@@ -93,9 +95,15 @@ export function LoginScreen({ providers, error, bye, autoStart, next = "/", tota
       {error ? <div className="err" role="alert">로그인하지 못했어요. 다시 시도해 주세요.</div> : null}
       {bye ? <div className="ok" role="status">탈퇴했어요. 시상식과 받은 상장을 모두 지웠어요. 그동안 고마웠어요!</div> : null}
       <div className="sso">
-        <button className="btn hot" disabled={busy} onClick={startGuest}>
-          {busy && autoStart ? "내 시상식 여는 중…" : hasKey ? "이 기기의 내 시상식으로 들어가기" : "로그인 없이 바로 시작하기"}
-        </button>
+        {/* 화면 코드가 아직 안 받아졌을 때(느린 인터넷·인스타 앱 안) 눌러도 그냥 무시되지 않게, 버튼을 폼으로 감싸요.
+            그때는 /?start=1 로 이동해서 화면이 준비되자마자 바로 시작하고, 준비된 뒤에는 이동 없이 바로 시작해요. */}
+        <form action="/" method="get" style={{ display: "contents" }} onSubmit={(e) => { e.preventDefault(); startGuest(); }}>
+          <input type="hidden" name="start" value="1" />
+          {startName ? <input type="hidden" name="name" value={startName} /> : null}
+          <button type="submit" className="btn hot" disabled={busy}>
+            {busy && autoStart ? "내 시상식 여는 중…" : hasKey ? "이 기기의 내 시상식으로 들어가기" : "로그인 없이 바로 시작하기"}
+          </button>
+        </form>
         <button className="btn ghost" disabled={busy} onClick={() => { setIdErr(""); setIdForm(true); }}>아이디로 로그인</button>
         {social ? <p className="or">또는</p> : null}
         {providers.kakao ? (

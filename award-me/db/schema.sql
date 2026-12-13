@@ -81,3 +81,52 @@ create index if not exists login_fails_user_idx on login_fails (username, create
 create index if not exists login_fails_ip_idx on login_fails (ip_hash, created_at);
 alter table logins      enable row level security;
 alter table login_fails enable row level security;
+
+-- 2026-12 추가: 도배 한도 확인과 저장을 DB 안에서 쿼리 한 번으로.
+-- Supabase 공유 풀러(트랜잭션 모드)에서는 여러 쿼리를 이어 보내는 방식이 쿼리를 멈추게 할 수 있어서,
+-- 앱은 트랜잭션(BEGIN … COMMIT) 없이 이 함수를 한 번 부르고 쿼리를 하나씩만 보내요.
+-- 같은 시상식 → 같은 IP → 같은 브라우저 순서로 줄을 세워서(advisory lock) 동시에 몰아 보내도 한도를 넘지 못해요.
+create or replace function award_insert_limited(
+  p_ceremony uuid, p_kind text, p_metal text, p_base text, p_title text, p_message text, p_from text,
+  p_ip text, p_client text, p_anon boolean, p_flagged boolean,
+  lim_client_cer int, lim_client_all int, lim_ip_cer int, lim_ip_all int, lim_minute int, lim_max int
+) returns table (award_id uuid, reason text)
+language plpgsql volatile
+set search_path = public
+as $$
+declare
+  n_client_cer int; n_client_all int; n_ip_cer int; n_ip_all int; n_shown int; n_minute int; is_blocked boolean;
+  new_id uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('c:' || p_ceremony::text));
+  perform pg_advisory_xact_lock(hashtext('i:' || p_ip));
+  perform pg_advisory_xact_lock(hashtext('b:' || p_client));
+  -- 줄을 선 뒤에 세요 (VOLATILE 함수라 문장마다 최신 상태를 봐요).
+  select
+    (select count(*) from awards a where a.ceremony_id = p_ceremony and a.client_hash = p_client and a.created_at > now() - interval '10 minutes'),
+    (select count(*) from awards a where a.client_hash = p_client and a.created_at > now() - interval '1 hour'),
+    (select count(*) from awards a where a.ceremony_id = p_ceremony and a.ip_hash = p_ip and a.created_at > now() - interval '10 minutes'),
+    (select count(*) from awards a where a.ip_hash = p_ip and a.created_at > now() - interval '1 hour'),
+    (select count(*) from awards a where a.ceremony_id = p_ceremony and a.hidden = false),
+    (select count(*) from awards a where a.ceremony_id = p_ceremony and a.created_at > now() - interval '1 minute'),
+    exists (select 1 from blocks b where b.ceremony_id = p_ceremony and b.client_hash = p_client)
+  into n_client_cer, n_client_all, n_ip_cer, n_ip_all, n_shown, n_minute, is_blocked;
+  if n_shown >= lim_max then return query select null::uuid, 'full'::text; return; end if;
+  if n_client_cer >= lim_client_cer then return query select null::uuid, 'client'::text; return; end if;
+  if n_client_all >= lim_client_all or n_ip_cer >= lim_ip_cer or n_ip_all >= lim_ip_all then
+    return query select null::uuid, 'busy'::text; return;
+  end if;
+  if n_minute >= lim_minute then return query select null::uuid, 'rush'::text; return; end if;
+  insert into awards (ceremony_id, kind, metal, base, title, message, from_name, ip_hash, client_hash, anon, flagged, hidden)
+  values (p_ceremony, p_kind, p_metal, p_base, p_title, p_message, p_from, p_ip, p_client, p_anon, p_flagged, is_blocked)
+  returning awards.id into new_id;
+  return query select new_id, null::text;
+end;
+$$;
+-- 브라우저용 공개 API(anon key)로는 부를 수 없게 해요. 서버(DATABASE_URL)만 써요.
+revoke all on function award_insert_limited(uuid, text, text, text, text, text, text, text, text, boolean, boolean, int, int, int, int, int, int) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on function award_insert_limited(uuid, text, text, text, text, text, text, text, text, boolean, boolean, int, int, int, int, int, int) from anon, authenticated;
+  end if;
+end $$;
