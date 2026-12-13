@@ -283,3 +283,61 @@ button.pill { border: 0; font: inherit; font-size: 14px; cursor: pointer; min-he
 @media (max-width: 360px) { .carhd b { display: none; } .carhd { gap: 8px; } }
 .sso .btn { width: 100%; }
 .or { margin: 2px 0 0; color: var(--mute); font-size: 14px; }
+
+/* ── 유사 서비스 비교 후 보완 ── */
+.btn.sm { min-height: 44px; font-size: 15px; border-radius: 12px; flex: none; padding: 0 16px; }
+.linkbtn.sm { font-size: 14px; margin-top: 14px; }
+.linkbtn.mute { color: var(--mute); }
+/* 열쇠 링크 보관 안내 */
+.keynag { margin: 12px 0 4px; background: #2d2a17; border: 1px solid #6b5a1f; border-radius: 14px; padding: 12px 14px; }
+.keynag p { margin: 0 0 10px; font-size: 15px; color: #ffe9b0; }
+.keynag div { display: flex; align-items: center; gap: 10px; }
+.keynag .later { margin: 0; }
+.keybox { margin-top: 16px; background: #2d2a17; border-radius: 14px; padding: 12px 14px; }
+.keybox p { margin: 0 0 10px; font-size: 15px; color: #ffe9b0; }
+/* 익명 선택·숨은 칸 */
+.anon { display: flex !important; align-items: flex-start; gap: 10px; margin-top: 14px !important; font-size: 15px !important; color: #333852 !important; cursor: pointer; }
+.anon input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; accent-color: var(--hot); }
+.anon small { color: #6a6f88; }
+.bragopts .anon { color: #d4d7e6 !important; }
+.bragopts .anon small { color: var(--mute); }
+.bragopts { display: grid; gap: 4px; margin: 0 0 16px; }
+.bragopts > label:first-child { font-size: 15px; color: #c8cbdd; }
+.trap { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+/* 공개 때 흐리게 보여주는 상장 */
+.paper.veiled .vt, .paper.veiled .vm { filter: blur(9px); user-select: none; pointer-events: none; }
+.veil { position: absolute; left: 16px; right: 16px; top: 90px; z-index: 1; background: #fffdf6f0; border: 1.5px solid #e2cc8c; border-radius: 14px; padding: 14px; text-align: center; }
+.veil p { margin: 0 0 10px; font-size: 15px; color: #6a4a10; }
+.anontag { font: 600 13px -apple-system, sans-serif; color: #7a7f96; }
+.certacts { display: flex; flex-direction: column; align-items: center; margin-top: -20px; padding-bottom: 20px; }
+/* 첫 화면 누적 수 */
+.login .count { margin-top: 8px; font-size: 15px; color: #ffe9c2; }
+.slot .anon-nm { color: #c8cce0; font-style: italic; }
+
+/* ── 모의 이용자 100명 점검 반영 ── */
+/* 알림은 화면 위쪽에: 아래쪽 시트·메뉴 버튼을 가리지 않게 */
+.toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; transform: translate(-50%, -20px); }
+.toast.on { transform: translate(-50%, 0); }
+/* 가로 화면에서도 개막 화면 버튼까지 내려갈 수 있게 */
+.opening { overflow-y: auto; place-items: safe center; }
+@media (max-height: 500px) {
+  .opening .big { width: 90px; }
+  .opening h2 { font-size: 26px; }
+  .opening p { margin-bottom: 12px; }
+}
+/* 글자 대비 4.5:1 이상 */
+.anontag { color: #5f6479; }
+.tabs button { color: #8a90a8; }
+/* 흐림 안내는 상장 안에서 자리를 차지하게 (날짜 줄을 가리지 않게) */
+.veil { position: static; margin: 0 0 12px; }
+/* 닫기(✕) 버튼과 긴 제목이 겹치지 않게 */
+.box .x + h3 { padding-right: 40px; }
+.keybox { margin: 0 0 14px; }
+.keybox .warn { font-size: 14px; color: #ffd2c2; }
+/* 숨긴 상·차단 관리 */
+.hiddenlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 50dvh; overflow-y: auto; }
+.hiddenlist li { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 12px; padding: 6px 10px; }
+.hiddenlist .tro { width: 40px; flex: none; }
+.hiddenlist span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hiddenlist small { color: #ffb4ab; }
+.login .fine b { color: #e3e5f0; }

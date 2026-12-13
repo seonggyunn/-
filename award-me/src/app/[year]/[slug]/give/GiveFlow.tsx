@@ -7,9 +7,9 @@ import { BASES, clip, ITEMS, josa, len, LIMITS, METALS, PRESETS, type Base, type
 import { rememberGiven, shareLink } from "@/lib/share";
 import { ceremonyPath } from "@/lib/site";
 
-type Draft = { kind: Kind; metal: Metal; base: Base; title: string; touched: boolean; message: string; fromName: string };
+type Draft = { kind: Kind; metal: Metal; base: Base; title: string; touched: boolean; message: string; fromName: string; anon: boolean };
 type Field = "title" | "message" | "fromName";
-const INIT: Draft = { kind: "cup", metal: "gold", base: "wood", title: "", touched: false, message: "", fromName: "" };
+const INIT: Draft = { kind: "cup", metal: "gold", base: "wood", title: "", touched: false, message: "", fromName: "", anon: false };
 const STEP_NAMES = ["트로피 고르기", "꾸미기", "상장 쓰기"];
 
 type Props = { slug: string; name: string; year: number; unlocked: boolean; full: boolean; siteUrl: string };
@@ -22,7 +22,7 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
   const [tab, setTab] = useState(0);
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const [done, setDone] = useState<null | { title: string; kind: Kind; metal: Metal; base: Base }>(null);
+  const [done, setDone] = useState<null | { title: string; kind: Kind; metal: Metal; base: Base; fromName: string }>(null);
   const [toastNode, toast] = useToast();
   // 저장해 둔 초안을 다 불러온 뒤에만 저장해요 (불러오기 전에 빈 초안으로 덮어쓰지 않게).
   const [ready, setReady] = useState(false);
@@ -30,6 +30,8 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
   const fields = { title: useRef<HTMLInputElement>(null), message: useRef<HTMLTextAreaElement>(null), fromName: useRef<HTMLInputElement>(null) };
+  // 사람에게는 보이지 않는 칸. 자동 프로그램이 채우면 서버가 저장하지 않아요.
+  const trap = useRef<HTMLInputElement>(null);
 
   // 새로고침하거나 인스타 앱을 오갔다 와도 쓰던 상장과 단계가 남아 있어요 (이 탭에서만).
   useEffect(() => {
@@ -106,7 +108,7 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
       const r = await fetch(`/api/a/${slug}/awards`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: d.kind, metal: d.metal, base: d.base, title, message: d.message, fromName: d.fromName }),
+        body: JSON.stringify({ kind: d.kind, metal: d.metal, base: d.base, title, message: d.message, fromName: d.fromName, anon: d.anon, website: trap.current?.value ?? "" }),
       });
       const j = (await r.json().catch(() => ({}))) as { error?: string; id?: string; field?: string };
       if (!r.ok) {
@@ -122,7 +124,9 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
         sessionStorage.removeItem(key);
       } catch {}
       doneRef.current = true;
-      setDone({ title: title.trim(), kind: d.kind, metal: d.metal, base: d.base });
+      // 이 주소를 다시 열면(새로고침 등) 빈 3단계가 아니라 1단계부터 시작하게 해요.
+      history.replaceState({ ...history.state, giveStep: 1 }, "");
+      setDone({ title: title.trim(), kind: d.kind, metal: d.metal, base: d.base, fromName: d.fromName.trim() });
     } catch {
       toast("인터넷 연결을 확인하고 다시 시도해 주세요. 쓴 내용은 그대로 있어요");
     } finally {
@@ -147,7 +151,7 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
         </div>
         <div className="acts">
           <Link className="btn ghost" href={home}>시상식 보러 가기</Link>
-          <Link className="btn hot" href="/">나도 시상식 열기</Link>
+          <Link className="btn hot" href="/?start=1">나도 시상식 열기</Link>
         </div>
       </>
     );
@@ -162,12 +166,12 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
           <p>{unlocked ? <>시상식이 이미 열려서 {name}님이 바로 볼 수 있어요.</> : <>트로피가 진열장에 올라갔어요.<br />12월 31일 시상식 날, {name}님이 상장을 열어볼 거예요.</>}</p>
           <div className="donebtns">
             <button className="linkbtn" onClick={shareOn}>다른 친구들에게도 알려주기 ›</button>
-            <button className="linkbtn" onClick={() => window.location.replace(`${home}/give`)}>한 번 더 주기 ›</button>
+            <button className="linkbtn" onClick={() => { history.replaceState({ ...history.state, giveStep: 1 }, ""); window.location.replace(`${home}/give`); }}>한 번 더 주기 ›</button>
           </div>
         </div>
         <div className="acts">
           <Link className="btn ghost" href={home} replace>시상식 보러 가기</Link>
-          <Link className="btn hot" href="/">나도 시상식 열기</Link>
+          <Link className="btn hot" href={`/?start=1&name=${encodeURIComponent(done.fromName)}`}>나도 시상식 열기</Link>
         </div>
         {toastNode}
       </>
@@ -188,7 +192,7 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
             <h2 ref={heading} tabIndex={-1}>{name}님에게 줄<br />트로피를 골라주세요</h2>
             <div className="grid" role="radiogroup" aria-label="트로피 종류">
               {ITEMS.map((it) => (
-                <button key={it.k} role="radio" className={d.kind === it.k ? "opt on" : "opt"} aria-checked={d.kind === it.k} onClick={() => set({ kind: it.k, touched: false })}>
+                <button key={it.k} role="radio" className={d.kind === it.k ? "opt on" : "opt"} aria-checked={d.kind === it.k} onClick={() => set({ kind: it.k })}>
                   <Trophy k={it.k} m="gold" b="wood" />
                   <span>{it.n}</span>
                 </button>
@@ -246,6 +250,7 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
               <h3>상 장</h3>
               <label htmlFor="fT">상 이름 ({len(title)}/{LIMITS.title}자)</label>
               <input id="fT" ref={fields.title} className="tt" value={title} placeholder="올해의 ○○상" enterKeyHint="next"
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); fields.message.current?.focus(); } }}
                 aria-invalid={!!errors.title} aria-describedby={errors.title ? "eT" : undefined}
                 onChange={(e) => { set({ title: clip(e.target.value, LIMITS.title), touched: true }); setErrors((x) => ({ ...x, title: undefined })); }} />
               {errors.title ? <p className="ferr" id="eT" role="alert">{errors.title}</p> : null}
@@ -256,17 +261,22 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
                 onChange={(e) => { set({ message: clip(e.target.value, LIMITS.message) }); setErrors((x) => ({ ...x, message: undefined })); }} />
               <div className="cnt" id="cM">{msgLen} / {LIMITS.message}{msgLen >= LIMITS.message ? " · 더 쓸 수 없어요" : ""}</div>
               {errors.message ? <p className="ferr" id="eM" role="alert">{errors.message}</p> : null}
-              <label htmlFor="fF">From. 보내는 사람 ({len(d.fromName)}/{LIMITS.from}자 · 진열장에 모두에게 보여요)</label>
+              <label htmlFor="fF">From. 보내는 사람 ({len(d.fromName)}/{LIMITS.from}자 · {d.anon ? `${name}님에게만 보여요` : "진열장에 모두에게 보여요"})</label>
               <input id="fF" ref={fields.fromName} value={d.fromName} placeholder="닉네임" enterKeyHint="send" autoComplete="nickname"
                 aria-invalid={!!errors.fromName} aria-describedby={errors.fromName ? "eF" : undefined}
                 onChange={(e) => { set({ fromName: clip(e.target.value, LIMITS.from) }); setErrors((x) => ({ ...x, fromName: undefined })); }} />
               {errors.fromName ? <p className="ferr" id="eF" role="alert">{errors.fromName}</p> : null}
+              <label className="anon">
+                <input type="checkbox" checked={d.anon} onChange={(e) => set({ anon: e.target.checked })} />
+                <span>진열장에는 ‘익명’으로 보이기 <small>(닉네임은 {name}님에게만 보여요)</small></span>
+              </label>
+              <input ref={trap} className="trap" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" defaultValue="" />
             </div>
             <div className="info">
               <span aria-hidden="true">ⓘ</span>
               <span>
-                상 이름과 수여 이유는 {name}님에게만 보여요. 진열장에는 트로피와 닉네임만 보여요.
-                {unlocked ? " 시상식이 이미 열려서 보내면 바로 공개돼요." : " 상장은 12월 31일에 공개돼요."}
+                상 이름과 수여 이유는 {name}님에게만 보여요. 진열장에는 트로피와 {d.anon ? "‘익명’" : "닉네임"}만 보여요.
+                {unlocked ? " 시상식이 이미 열려서 보내면 바로 공개돼요." : " 상장은 12월 31일 0시(한국 시간)에 공개돼요."}
               </span>
             </div>
           </form>
@@ -274,9 +284,10 @@ export function GiveFlow({ slug, name, year, unlocked, full, siteUrl }: Props) {
       </div>
       <div className="acts">
         {step < 3 ? (
-          <button className="btn hot" onClick={next}>다음</button>
+          // key 를 달리해서 다른 버튼으로 그려요. 같은 버튼을 재사용하면 누르는 도중 submit 버튼으로 바뀌어 3단계 폼이 바로 제출돼요.
+          <button key="next" type="button" className="btn hot" onClick={(e) => { e.preventDefault(); next(); }}>다음</button>
         ) : (
-          <button className="btn hot" type="submit" form="cert" disabled={sending}>{sending ? "보내는 중…" : "상장 수여하기"}</button>
+          <button key="submit" className="btn hot" type="submit" form="cert" disabled={sending}>{sending ? "보내는 중…" : "상장 수여하기"}</button>
         )}
         {step === 1 ? (
           <Link className="btn back" href={home}>닫기</Link>

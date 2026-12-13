@@ -11,9 +11,9 @@ import { Shelf, type ShelfAward } from "@/components/Shelf";
 import { Stage } from "@/components/Stage";
 import { Trophy } from "@/components/Trophy";
 import { useToast } from "@/components/useToast";
-import { clip, LIMITS } from "@/lib/catalog";
+import { clip, len, LIMITS } from "@/lib/catalog";
 import { forgetKey, keyLink, savedKey } from "@/lib/guest";
-import { copyText, givenIds, shareLink } from "@/lib/share";
+import { copyText, givenIds, markSeen, newSince, shareLink } from "@/lib/share";
 import { ceremonyPath } from "@/lib/site";
 
 type Modal =
@@ -23,7 +23,16 @@ type Modal =
   | { t: "leave" }
   | { t: "rename" }
   | { t: "key" }
-  | { t: "locked"; a: ShelfAward };
+  | { t: "locked"; a: ShelfAward }
+  | { t: "block"; a: { id: string; fromName: string }; back?: string }
+  | { t: "hidden" }
+  | { t: "brag"; c: Cert };
+
+// 인스타그램·페이스북·카카오톡·네이버 앱 안의 브라우저 (쿠키·저장소가 사파리·크롬과 따로예요)
+const IN_APP = /Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\/|DaumApps|everytimeApp/i;
+const KEY_SAVED = "am_key_saved";
+
+type HiddenItem = ShelfAward & { blocked: boolean; createdAt: string };
 
 type Props = {
   slug: string; name: string; year: number; awards: ShelfAward[];
@@ -49,19 +58,38 @@ export function CeremonyView(p: Props) {
   const [imgReady, setImgReady] = useState(false);
   const [newName, setNewName] = useState(p.name);
   const [ownerKey, setOwnerKey] = useState<string | null>(null);
+  /** 로그인 없이 만든 주인이 열쇠 링크를 아직 보관하지 않았으면 안내해요: "inapp" = 인스타·카톡 앱 안 */
+  const [keyNag, setKeyNag] = useState<null | "inapp" | "soon">(null);
+  const [brag, setBrag] = useState({ note: "", msg: true, from: false });
+  const [bragSrc, setBragSrc] = useState("");
   const [toastNode, toast] = useToast();
   const known = useRef(new Set(p.awards.map((a) => a.id)));
 
   const n = awards.length;
   const path = ceremonyPath(p.year, p.slug);
   const fullUrl = () => `${p.siteUrl || location.origin}${path}`;
-  const storySrc = modal?.t === "story" && modal.result ? `/api/story/${p.slug}?result=1&n=${n}` : `/api/story/${p.slug}?n=${n}`;
+  // 이름을 넣어서, 이름을 바꾸면 이미지도 새로 만들어요 (캐시된 옛 이름이 보이지 않게).
+  const storySrc = `/api/story/${p.slug}?${modal?.t === "story" && modal.result ? "result=1&" : ""}n=${n}&t=${encodeURIComponent(name)}`;
   const ownerAfter = p.isOwner && p.unlocked;
   const full = p.full;
 
   // 첫 방문 환영 시트, 공개 후 첫 방문 개막 화면, 내가 준 트로피 표시 (브라우저에서만)
   useEffect(() => {
-    if (p.isOwner) setOwnerKey(savedKey());
+    if (p.isOwner) {
+      const k = savedKey();
+      setOwnerKey(k);
+      try {
+        // 열쇠 링크를 아직 보관하지 않았다면: 앱 안 브라우저이거나 공개가 가까울 때 안내해요.
+        if (k && !localStorage.getItem(KEY_SAVED)) {
+          if (IN_APP.test(navigator.userAgent)) setKeyNag("inapp");
+          else if (!p.unlocked && p.days <= 3) setKeyNag("soon");
+        }
+        // 지난번에 본 뒤로 새로 온 트로피 수
+        const fresh = newSince(p.slug, p.awards);
+        if (fresh > 0 && !p.welcome) toast(`지난번 이후 새 트로피 ${fresh}개가 도착했어요! 🏆`);
+        markSeen(p.slug, p.awards);
+      } catch {}
+    }
     if (p.welcome) {
       setModal({ t: "story", welcome: true });
       history.replaceState(history.state, "", path);
@@ -81,7 +109,7 @@ export function CeremonyView(p: Props) {
       const last = [...ids].reverse().find((id) => p.awards.some((a) => a.id === id));
       if (last) setFocus({ id: last, key: 0 });
     }
-  }, [p.welcome, p.isOwner, p.unlocked, p.awards, p.slug, path]);
+  }, [p.welcome, p.isOwner, p.unlocked, p.awards, p.slug, p.days, path, toast]);
 
   // 진열장 새로고침: 화면을 보고 있는 동안 20초마다, 다른 앱에서 돌아왔을 때 바로
   useEffect(() => {
@@ -97,6 +125,9 @@ export function CeremonyView(p: Props) {
         setAwards(j.awards);
         setName(j.name);
         if (fresh && p.isOwner) toast(`새 트로피 ${fresh}개가 도착했어요! 🏆`);
+        if (p.isOwner) markSeen(p.slug, j.awards);
+        // 새 상장이 왔으면 모아보기를 다음에 열 때 새로 불러와요.
+        if (fresh) setCerts(null);
       } catch {}
     };
     const t = setInterval(refresh, 20_000);
@@ -143,10 +174,127 @@ export function CeremonyView(p: Props) {
     });
   };
 
+  /** 보낸 사람 차단: 그 사람이 보낸 상을 모두 숨기고, 앞으로 보내는 상도 진열장에 올리지 않아요. */
+  const block = async (a: { id: string; fromName: string }) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/awards/${a.id}/block`, { method: "POST" }).catch(() => null);
+      const j = (await r?.json().catch(() => ({}))) as { hidden?: string[] } | undefined;
+      if (!r?.ok || !j?.hidden) return toast("차단하지 못했어요. 다시 시도해 주세요");
+      const gone = new Set(j.hidden);
+      const prevAwards = awards;
+      const prevCerts = certs;
+      setModal(null);
+      setAwards((xs) => xs.filter((x) => !gone.has(x.id)));
+      setCerts((cs) => cs?.filter((c) => !gone.has(c.id)) ?? null);
+      toast(`차단했어요. 이 사람이 보낸 상 ${gone.size}개를 숨겼어요`, {
+        label: "되돌리기",
+        fn: async () => {
+          const r2 = await fetch(`/api/awards/${a.id}/block`, {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ hidden: j.hidden }),
+          }).catch(() => null);
+          if (!r2?.ok) return toast("되돌리지 못했어요");
+          setAwards(prevAwards);
+          setCerts(prevCerts);
+          toast("차단을 풀었어요");
+        },
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 차단 취소: 모아보기에서 왔으면 같은 상장으로 돌아가요. */
+  const cancelBlock = (back?: string) => {
+    setModal(null);
+    if (back) setCarousel({ startId: back });
+  };
+
+  /** 숨긴 상·차단 관리 */
+  const [hiddenList, setHiddenList] = useState<HiddenItem[] | null>(null);
+  const openHidden = async () => {
+    setDrawer(false);
+    setHiddenList(null);
+    setModal({ t: "hidden" });
+    const r = await fetch(`/api/ceremonies/${p.slug}/hidden`, { cache: "no-store" }).catch(() => null);
+    const j = (await r?.json().catch(() => null)) as { hidden?: HiddenItem[] } | null;
+    if (!r?.ok || !j?.hidden) {
+      setModal(null);
+      return toast("목록을 불러오지 못했어요. 다시 시도해 주세요");
+    }
+    setHiddenList(j.hidden);
+  };
+  const restore = async (h: HiddenItem) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // 차단한 사람의 상이면 차단을 풀고(그 사람 상이 모두 돌아와요), 아니면 이 상만 다시 보이게 해요.
+      const r = h.blocked
+        ? await fetch(`/api/awards/${h.id}/block`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ hidden: [h.id] }) }).catch(() => null)
+        : await patchHidden(h.id, false).catch(() => null);
+      if (!r?.ok) return toast("되돌리지 못했어요. 다시 시도해 주세요");
+      const back = await fetch(`/api/ceremonies/${p.slug}/awards`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+      if (back?.awards) setAwards(back.awards);
+      setCerts(null);
+      const again = await fetch(`/api/ceremonies/${p.slug}/hidden`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+      setHiddenList(again?.hidden ?? []);
+      toast(h.blocked ? "차단을 풀었어요" : "다시 보이게 했어요");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 열쇠 링크 복사 (복사하면 더 이상 보관 안내를 띄우지 않아요) */
+  const copyKey = async () => {
+    if (!ownerKey) return;
+    const ok = await copyText(keyLink(p.siteUrl || location.origin, ownerKey));
+    toast(ok ? "열쇠 링크를 복사했어요. 나에게 보내기나 메모장에 보관하세요!" : "복사하지 못했어요. 다시 시도해 주세요");
+    if (ok) {
+      setKeyNag(null);
+      try {
+        localStorage.setItem(KEY_SAVED, "1");
+      } catch {}
+    }
+  };
+
+  /** 상장 한 장 자랑하기 이미지 주소 */
+  const bragUrl = (c: Cert, o: typeof brag) =>
+    `/api/awards/${c.id}/story?msg=${o.msg ? 1 : 0}&from=${o.from ? 1 : 0}&note=${encodeURIComponent(o.note.trim())}`;
+  const openBrag = (c: Cert) => {
+    // 흐리게 표시된 상장은 연락처·링크가 찍히지 않게 수여 이유를 기본으로 빼요.
+    const o = { note: "", msg: !c.flagged, from: false };
+    setBrag(o);
+    setBragSrc(bragUrl(c, o));
+    setImgReady(false);
+    setCarousel(null);
+    setModal({ t: "brag", c });
+  };
+  // 수상 소감은 다 쓰고 0.6초 뒤에 이미지를 다시 만들어요.
+  useEffect(() => {
+    if (modal?.t !== "brag") return;
+    const c = modal.c;
+    const t = setTimeout(() => {
+      const u = bragUrl(c, brag);
+      setBragSrc((cur) => {
+        if (cur !== u) setImgReady(false);
+        return u;
+      });
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brag, modal]);
+  const closeBrag = (c: Cert) => {
+    setModal(null);
+    setCarousel({ startId: c.id });
+  };
+
   /** 공개 후: 상장 전체를 한 번 불러와서 모아보기로 열어요. */
   const openCerts = async (startId?: string) => {
     if (busy) return;
-    if (certs) return setCarousel({ startId });
+    if (certs && (!startId || certs.some((c) => c.id === startId))) return setCarousel({ startId });
     setBusy(true);
     try {
       const r = await fetch(`/api/ceremonies/${p.slug}/certificates`);
@@ -176,13 +324,18 @@ export function CeremonyView(p: Props) {
     setModal({ t: "story", result });
   };
 
-  const saveImage = async () => {
+  const saveImage = async (src = storySrc, label = modal?.t === "story" && modal.result ? "result" : "story") => {
     if (busy) return;
     setBusy(true);
     try {
-      const blob = await (await fetch(storySrc)).blob();
-      const file = new File([blob], `award-${p.slug}.png`, { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) {
+      const res = await fetch(src);
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      const safe = label.replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 30);
+      const file = new File([blob], `award-${p.slug}-${safe}.png`, { type: "image/png" });
+      // 휴대폰은 공유창(사진에 저장·인스타로 보내기), 컴퓨터는 바로 내려받기
+      const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1;
+      if (phone && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
         return;
       }
@@ -208,6 +361,7 @@ export function CeremonyView(p: Props) {
       const j = (await r.json().catch(() => ({}))) as { error?: string; name?: string };
       if (!r.ok || !j.name) return toast(j.error || "바꾸지 못했어요. 다시 시도해 주세요");
       setName(j.name);
+      document.title = `${j.name}님의 ${p.year} 연말 시상식`;
       setModal(null);
       toast("이름을 바꿨어요. 링크와 받은 상은 그대로예요");
     } finally {
@@ -234,6 +388,7 @@ export function CeremonyView(p: Props) {
     : p.days === 1 ? "오늘 밤 12시 공개!" : `12.31 공개 · D-${p.days}`;
   const giveHref = full ? null : `${path}/give`;
   const lastMine = () => [...awards].reverse().find((a) => mine.has(a.id));
+  const mineShown = awards.filter((a) => mine.has(a.id)).length;
 
   return (
     <>
@@ -253,12 +408,26 @@ export function CeremonyView(p: Props) {
           </span>
           <span className="pill d">{dday}</span>
           {full ? <span className="pill">진열장이 가득 찼어요</span> : null}
-          {!p.isOwner && mine.size ? (
+          {!p.isOwner && mineShown ? (
             <button className="pill me" onClick={() => { const a = lastMine(); if (a) setFocus({ id: a.id, key: Date.now() }); }}>
-              ★ 내가 준 상 {mine.size}개 보기
+              ★ 내가 준 상 {mineShown}개 보기
             </button>
           ) : null}
         </div>
+        {keyNag ? (
+          <div className="keynag" role="note">
+            <p>
+              🔑 {keyNag === "inapp"
+                ? "지금 앱 안 브라우저(인스타·카톡 등)예요. 사파리·크롬이나 다른 폰에서 내 시상식에 들어가려면 열쇠 링크가 필요해요."
+                : "곧 상장이 공개돼요! 다른 브라우저나 폰에서 열어볼 수 있게 열쇠 링크를 보관해 두세요."}
+              {" "}<b>나만 보관하고 스토리·단톡방에는 올리지 마세요.</b>
+            </p>
+            <div>
+              <button className="btn hot sm" onClick={copyKey}>열쇠 링크 복사</button>
+              <button className="later" onClick={() => setKeyNag(null)}>나중에</button>
+            </div>
+          </div>
+        ) : null}
       </header>
 
       <Stage>
@@ -300,6 +469,8 @@ export function CeremonyView(p: Props) {
         onLeave={() => { setDrawer(false); setModal({ t: "leave" }); }}
         onRename={p.isOwner ? () => { setDrawer(false); setNewName(name); setModal({ t: "rename" }); } : undefined}
         onKey={p.isOwner ? () => { setDrawer(false); setModal({ t: "key" }); } : undefined}
+        calendarHref={p.isOwner && !p.unlocked ? `/api/ceremonies/${p.slug}/ics` : undefined}
+        onHidden={p.isOwner ? openHidden : undefined}
       />
 
       {opening ? (
@@ -319,6 +490,8 @@ export function CeremonyView(p: Props) {
           startId={carousel.startId}
           onClose={() => setCarousel(null)}
           onHide={(c) => hide(c.id)}
+          onBlock={(c) => { setCarousel(null); setModal({ t: "block", a: c, back: c.id }); }}
+          onBrag={openBrag}
           onShareResult={() => { setCarousel(null); openStory(true); }}
         />
       ) : null}
@@ -329,14 +502,82 @@ export function CeremonyView(p: Props) {
             <Trophy k={modal.a.kind} m={modal.a.metal} b={modal.a.base} />
             <div>
               <h3>{modal.a.fromName}님이 보낸 상장</h3>
-              <p>🔒 12월 31일 0시에 공개돼요 · {p.days === 1 ? "오늘 밤!" : `D-${p.days}`}</p>
+              <p>🔒 12월 31일 0시(한국 시간)에 공개돼요 · {p.days === 1 ? "오늘 밤!" : `D-${p.days}`}</p>
             </div>
           </div>
+          {modal.a.anon ? <p className="fine2">🙈 이 친구는 진열장에 ‘익명’으로 보이길 원했어요. 닉네임은 나에게만 보여요.</p> : null}
           <p className="fine2">기분 나쁜 닉네임이면 숨길 수 있어요. 숨기면 친구들에게도 안 보여요.</p>
           <div className="row2">
             <button className="btn back" onClick={() => hide(modal.a.id)}>숨기기</button>
             <button className="btn hot" onClick={() => setModal(null)} data-autofocus>확인</button>
           </div>
+          <button className="linkbtn sm" onClick={() => setModal({ t: "block", a: modal.a })}>이 사람이 보낸 상 모두 숨기고 차단하기</button>
+        </Sheet>
+      ) : null}
+
+      {modal?.t === "block" ? (
+        <Sheet label="보낸 사람 차단" onClose={() => cancelBlock(modal.back)}>
+          <h3>{modal.a.fromName}님을 차단할까요?</h3>
+          <p>이 사람이 보낸 상을 모두 숨기고, 앞으로 보내는 상도 진열장에 올라가지 않아요. 상대에게는 알리지 않아요.</p>
+          <p className="fine2">차단은 상을 보낸 그 폰·브라우저에만 적용돼요. 다른 기기로 보내면 보일 수 있으니 그땐 하나씩 숨겨 주세요. 메뉴 ☰ → ‘숨긴 상·차단 관리’에서 언제든 풀 수 있어요.</p>
+          <div className="row2">
+            <button className="btn back" onClick={() => cancelBlock(modal.back)} data-autofocus>취소</button>
+            <button className="btn hot" disabled={busy} onClick={() => block(modal.a)}>차단하기</button>
+          </div>
+        </Sheet>
+      ) : null}
+
+      {modal?.t === "hidden" ? (
+        <Sheet label="숨긴 상·차단 관리" onClose={() => setModal(null)}>
+          <button className="x" onClick={() => setModal(null)} aria-label="닫기">✕</button>
+          <h3>숨긴 상·차단 관리</h3>
+          {!hiddenList ? (
+            <p>불러오는 중…</p>
+          ) : !hiddenList.length ? (
+            <p>숨긴 상이 없어요.</p>
+          ) : (
+            <ul className="hiddenlist">
+              {hiddenList.map((h) => (
+                <li key={h.id}>
+                  <Trophy k={h.kind} m={h.metal} b={h.base} />
+                  <span>{h.fromName}{h.blocked ? <small> · 차단함</small> : null}</span>
+                  <button className="btn ghost sm" disabled={busy} onClick={() => restore(h)}>{h.blocked ? "차단 풀기" : "다시 보이기"}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="row2"><button className="btn hot" onClick={() => setModal(null)}>확인</button></div>
+        </Sheet>
+      ) : null}
+
+      {modal?.t === "brag" ? (
+        <Sheet label="상장 자랑하기" onClose={() => closeBrag(modal.c)}>
+          <button className="x" onClick={() => closeBrag(modal.c)} aria-label="닫기">✕</button>
+          <h3>‘{modal.c.title}’ 자랑하기</h3>
+          <div className="row2 top">
+            <button className="btn ghost" onClick={() => saveImage(bragSrc, modal.c.title)} disabled={busy || !bragSrc}>{busy ? "저장 중…" : "이미지 저장"}</button>
+            <button className="btn hot" onClick={copy}>시상식 링크 복사</button>
+          </div>
+          <div className="bragopts">
+            <label htmlFor="note">수상 소감 (선택, {len(brag.note)}/{LIMITS.note}자)</label>
+            <input id="note" className="nick" value={brag.note} placeholder="예: 내년에도 밥 같이 먹자!" enterKeyHint="done"
+              onChange={(e) => setBrag((b) => ({ ...b, note: clip(e.target.value, LIMITS.note) }))} />
+            <label className="anon"><input type="checkbox" checked={brag.msg} onChange={(e) => setBrag((b) => ({ ...b, msg: e.target.checked }))} /><span>수여 이유 넣기{modal.c.flagged ? <small> (연락처·링크가 있을 수 있어 기본으로 뺐어요)</small> : null}</span></label>
+            {modal.c.anon ? (
+              <p className="fine2">🙈 이 친구는 진열장에 ‘익명’으로 보냈어요. 그래서 닉네임은 이미지에 넣을 수 없어요.</p>
+            ) : (
+              <label className="anon"><input type="checkbox" checked={brag.from} onChange={(e) => setBrag((b) => ({ ...b, from: e.target.checked }))} /><span>보낸 사람 닉네임 넣기 <small>(친구에게 먼저 물어보세요)</small></span></label>
+            )}
+          </div>
+          <div className="imgwrap">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {bragSrc ? <img className="storyimg" src={bragSrc} alt={`‘${modal.c.title}’ 상장 자랑 이미지`} onLoad={() => setImgReady(true)} onError={() => toast("이미지를 만들지 못했어요. 다시 시도해 주세요")} /> : null}
+            {imgReady ? null : <div className="imgload" aria-hidden="true">이미지 만드는 중…</div>}
+          </div>
+          <ol className="steps">
+            <li>이미지를 저장하고 인스타 스토리에 올려요</li>
+            <li><b>링크 스티커</b>에 시상식 링크를 붙여넣으면, 친구들이 내 시상식을 보고 자기 시상식도 열 수 있어요</li>
+          </ol>
         </Sheet>
       ) : null}
 
@@ -344,9 +585,16 @@ export function CeremonyView(p: Props) {
         <Sheet label={modal.result ? "결과 자랑하기" : "스토리 올리기"} onClose={() => setModal(null)}>
           <button className="x" onClick={() => setModal(null)} aria-label="닫기">✕</button>
           <h3>{modal.welcome ? "시상식이 열렸어요! 🎉" : modal.result ? "시상식 결과 자랑하기" : "스토리에 올리기"}</h3>
+          {modal.welcome && ownerKey ? (
+            <div className="keybox">
+              <p>🔑 <b>먼저 열쇠 링크를 보관하세요.</b> 로그인 없이 만들어서, 다른 폰이나 사파리·크롬(인스타 앱 밖)에서 내 시상식에 들어올 때 필요해요.</p>
+              <p className="warn">⚠️ 이 링크를 받은 사람은 누구나 내 시상식을 관리할 수 있어요. 나에게 보내기나 메모장에만 넣고, 스토리·단톡방에는 아래 ‘시상식 링크’를 올리세요.</p>
+              <button className="btn ghost sm" onClick={copyKey}>🔑 열쇠 링크 복사 (나만 보관)</button>
+            </div>
+          ) : null}
           <div className="row2 top">
-            <button className="btn ghost" onClick={saveImage} disabled={busy}>{busy ? "저장 중…" : "이미지 저장"}</button>
-            <button className="btn hot" onClick={copy}>링크 복사</button>
+            <button className="btn ghost" onClick={() => saveImage()} disabled={busy}>{busy ? "저장 중…" : "이미지 저장"}</button>
+            <button className="btn hot" onClick={copy}>시상식 링크 복사</button>
           </div>
           <div className="imgwrap">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -358,9 +606,7 @@ export function CeremonyView(p: Props) {
             <li>시상식 링크를 복사하세요</li>
             <li>인스타 스토리에 이미지를 올리고 <b>링크 스티커</b>에 붙여넣으면 끝!</li>
           </ol>
-          {modal.welcome && ownerKey ? (
-            <p className="fine2">💡 다른 폰이나 브라우저에서도 관리하려면 메뉴 ☰ → ‘다른 기기에서 관리하기’에서 열쇠 링크를 보관하세요.</p>
-          ) : null}
+
         </Sheet>
       ) : null}
 
@@ -388,10 +634,7 @@ export function CeremonyView(p: Props) {
               <p className="fine2">⚠️ 이 링크를 가진 사람은 누구나 내 시상식을 관리할 수 있어요. 스토리나 단톡방에 올리지 말고, 나에게 보내기나 메모장에 보관하세요.</p>
               <div className="row2">
                 <button className="btn back" onClick={() => setModal(null)}>닫기</button>
-                <button className="btn hot" data-autofocus onClick={async () => {
-                  const u = keyLink(p.siteUrl || location.origin, ownerKey);
-                  toast((await copyText(u)) ? "열쇠 링크를 복사했어요. 나만 보관하세요!" : "복사하지 못했어요. 다시 시도해 주세요");
-                }}>열쇠 링크 복사</button>
+                <button className="btn hot" data-autofocus onClick={copyKey}>열쇠 링크 복사</button>
               </div>
             </>
           ) : (

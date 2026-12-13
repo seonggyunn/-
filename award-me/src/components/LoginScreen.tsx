@@ -12,7 +12,17 @@ const IN_APP = /Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\/|DaumApps|every
 
 type Providers = { kakao: boolean; naver: boolean; google: boolean; dev: boolean; guest: boolean };
 
-export function LoginScreen({ providers, error, bye }: { providers: Providers; error: boolean; bye?: boolean }) {
+type Props = {
+  providers: Providers; error: boolean; bye?: boolean;
+  /** 친구 시상식에서 '나도 시상식 열기'를 눌러 왔으면 바로 시작해요. */
+  autoStart?: boolean;
+  /** 로그인 뒤 갈 곳 (예: /new?name=닉네임) */
+  next?: string;
+  /** 지금까지 수여된 트로피 수 (많을 때만 보여줘요) */
+  total?: number;
+};
+
+export function LoginScreen({ providers, error, bye, autoStart, next = "/", total = 0 }: Props) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [blocked, setBlocked] = useState<null | { android: boolean; href: string }>(null);
@@ -22,6 +32,9 @@ export function LoginScreen({ providers, error, bye }: { providers: Providers; e
     // 탈퇴하고 왔으면 이 기기의 열쇠도 지워요.
     if (bye) forgetKey();
     setHasKey(!!savedKey());
+    if (autoStart && !bye) startGuest();
+    // 처음 한 번만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bye]);
   const startGuest = () => {
     const k = savedKey() ?? newKey();
@@ -30,7 +43,7 @@ export function LoginScreen({ providers, error, bye }: { providers: Providers; e
   };
   const go = (p: string, credentials?: Record<string, string>) => {
     setBusy(true);
-    signIn(p, "/", credentials).catch(() => setBusy(false));
+    signIn(p, next, credentials).catch(() => setBusy(false));
   };
   const google = () => {
     const ua = navigator.userAgent;
@@ -47,12 +60,13 @@ export function LoginScreen({ providers, error, bye }: { providers: Providers; e
     <div className="login">
       <h1>올해 나에게<br />상을 줘!</h1>
       <p>친구들이 트로피와 상장을 주는 연말 시상식</p>
+      {total >= 1000 ? <p className="count">지금까지 트로피 <b>{total.toLocaleString("ko-KR")}</b>개가 수여됐어요</p> : null}
       <Trophy k="cup" m="gold" b="velvet" className="big" />
       {error ? <div className="err" role="alert">로그인하지 못했어요. 다시 시도해 주세요.</div> : null}
       {bye ? <div className="ok" role="status">탈퇴했어요. 시상식과 받은 상장을 모두 지웠어요. 그동안 고마웠어요!</div> : null}
       <div className="sso">
         <button className="btn hot" disabled={busy} onClick={startGuest}>
-          {hasKey ? "이 기기의 내 시상식으로 들어가기" : "로그인 없이 바로 시작하기"}
+          {busy && autoStart ? "내 시상식 여는 중…" : hasKey ? "이 기기의 내 시상식으로 들어가기" : "로그인 없이 바로 시작하기"}
         </button>
         {social ? <p className="or">또는</p> : null}
         {providers.kakao ? (
@@ -83,6 +97,7 @@ export function LoginScreen({ providers, error, bye }: { providers: Providers; e
       </div>
       <p className="fine">
         로그인 없이 시작하면 이 기기에 ‘열쇠’가 저장돼요. 다른 기기에서도 관리하려면 메뉴의 열쇠 링크를 보관하세요.<br />
+        다른 기기에서 만든 시상식이 있다면, 새로 시작하지 말고 그때 보관한 <b>열쇠 링크</b>를 열어 주세요.<br />
         시작하면 <Link href="/terms">이용약관</Link>과 <Link href="/privacy">개인정보처리방침</Link>에 동의하는 거예요. 이름·이메일·사진은 저장하지 않아요.
       </p>
 

@@ -35,8 +35,10 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function CeremonyPage({ params, searchParams }: P) {
   const { year, slug } = await params;
   const c = await ceremonyFromParams(year, slug);
-  const [uid, awards, sp, all] = await Promise.all([getUserId(), listAwards(c.id), searchParams, countAllAwards(c.id)]);
+  const [uid, publicAwards, sp, all] = await Promise.all([getUserId(), listAwards(c.id), searchParams, countAllAwards(c.id)]);
   const isOwner = uid === c.ownerId;
+  // 익명으로 보낸 상의 닉네임은 주인에게만 보여요 (같은 요청 안이라 DB 는 다시 읽지 않아요).
+  const awards = isOwner ? await listAwards(c.id, true) : publicAwards;
   return (
     <main className="scr">
       <Banner />

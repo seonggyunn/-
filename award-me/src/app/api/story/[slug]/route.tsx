@@ -2,6 +2,7 @@ import { getUserId } from "@/lib/auth";
 import { getCeremonyBySlug, listAwards, listCertificates } from "@/lib/db";
 import { resultImage, storyImage } from "@/lib/og";
 import { summarize } from "@/lib/summary";
+import { needsCaution } from "@/lib/profanity";
 import { isUnlocked } from "@/lib/time";
 
 /**
@@ -18,8 +19,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
     if (!uid || uid !== c.ownerId) return new Response("forbidden", { status: 403 });
     if (!isUnlocked(c.year)) return new Response("locked", { status: 423 });
     const list = await listCertificates(c.id);
-    const s = summarize(list);
-    return resultImage({ name: c.name, year: c.year, total: s.total, distinct: s.distinct, top: s.top, trophies: list });
+    // 상 이름 자체에 심한 말·연락처·링크가 있는 상장은 결과 이미지 순위에 넣지 않아요.
+    const s = summarize(list.filter((a) => !needsCaution(a.title)));
+    return resultImage({ name: c.name, year: c.year, total: list.length, distinct: s.distinct, top: s.top, trophies: list });
   }
   const awards = await listAwards(c.id);
   return storyImage({ name: c.name, year: c.year, count: awards.length, trophies: awards });

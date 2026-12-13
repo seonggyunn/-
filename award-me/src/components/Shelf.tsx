@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ITEMS, METALS, PER_PAGE, type Base, type Kind, type Metal } from "@/lib/catalog";
 import { Trophy } from "./Trophy";
 
-export type ShelfAward = { id: string; kind: Kind; metal: Metal; base: Base; fromName: string };
+/** anon: 진열장에는 익명으로 보낸 상 (주인에게는 닉네임이, 다른 사람에게는 '익명'이 와요) */
+export type ShelfAward = { id: string; kind: Kind; metal: Metal; base: Base; fromName: string; anon?: boolean };
 
 type Props = {
   year: number;
@@ -87,10 +88,10 @@ export function Shelf({ year, awards, isOwner, giveHref, mine, onOpen, focus }: 
                         key={a.id}
                         className={m ? "slot mine" : "slot"}
                         onClick={() => onOpen(a)}
-                        aria-label={`${a.fromName}님이 준 ${METALS[a.metal].n} ${kindName(a.kind)}${m ? ", 내가 준 상" : ""}`}
+                        aria-label={`${a.anon && !isOwner ? "익명의 친구가" : `${a.fromName}님이`} 준 ${METALS[a.metal].n} ${kindName(a.kind)}${m ? ", 내가 준 상" : ""}${a.anon && isOwner ? ", 진열장에는 익명" : ""}`}
                       >
                         <Trophy k={a.kind} m={a.metal} b={a.base} />
-                        <span className="nm">{a.fromName}</span>
+                        <span className={a.anon ? "nm anon-nm" : "nm"}>{a.fromName}</span>
                       </button>
                     );
                   }

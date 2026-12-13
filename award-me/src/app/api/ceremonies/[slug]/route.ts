@@ -11,13 +11,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ slug: string 
   if (!c) return json({ error: "시상식을 찾을 수 없어요" }, 404);
   const uid = await getUserId();
   if (!uid || uid !== c.ownerId) return json({ error: "권한이 없어요" }, 403);
-  let body: { name?: unknown };
+  let body: { name?: unknown } | null;
   try {
     body = await req.json();
   } catch {
     return json({ error: "잘못된 요청이에요" }, 400);
   }
-  const v = validateName(body.name);
+  const v = validateName(body?.name);
   if (!v.ok) return json({ error: v.error }, 400);
   await renameCeremony(c.id, v.value);
   return json({ ok: true, name: v.value });

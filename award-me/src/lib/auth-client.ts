@@ -22,7 +22,7 @@ const CREDENTIALS = new Set(["guest", "dev"]);
 export async function signIn(provider: string, callbackUrl = "/", credentials: Record<string, string> = {}) {
   const path = CREDENTIALS.has(provider) ? `/api/auth/callback/${provider}` : `/api/auth/signin/${provider}`;
   const url = await post(path, { callbackUrl, ...credentials });
-  window.location.href = url ?? callbackUrl;
+  window.location.replace(url ?? callbackUrl);
 }
 
 export async function signOut(callbackUrl = "/") {
