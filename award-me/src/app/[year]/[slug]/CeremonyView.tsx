@@ -26,6 +26,7 @@ type Modal =
   | { t: "locked"; a: ShelfAward }
   | { t: "block"; a: { id: string; fromName: string }; back?: string }
   | { t: "hidden" }
+  | { t: "account" }
   | { t: "brag"; c: Cert };
 
 // 인스타그램·페이스북·카카오톡·네이버 앱 안의 브라우저 (쿠키·저장소가 사파리·크롬과 따로예요)
@@ -39,6 +40,8 @@ type Props = {
   isOwner: boolean; loggedIn: boolean; unlocked: boolean; days: number; welcome: boolean; full: boolean;
   /** 대표 도메인 (예: https://sangjwo.me). 비어 있으면 지금 주소를 써요. */
   siteUrl: string;
+  /** 주인에게만: 아이디(없으면 null)와 로그인 없이 시작했는지 */
+  account?: { username: string | null; guest: boolean };
 };
 
 const patchHidden = (id: string, hidden: boolean) =>
@@ -58,8 +61,11 @@ export function CeremonyView(p: Props) {
   const [imgReady, setImgReady] = useState(false);
   const [newName, setNewName] = useState(p.name);
   const [ownerKey, setOwnerKey] = useState<string | null>(null);
-  /** 로그인 없이 만든 주인이 열쇠 링크를 아직 보관하지 않았으면 안내해요: "inapp" = 인스타·카톡 앱 안 */
+  /** 로그인 없이 만든 주인이 아직 아이디를 만들지 않았으면 안내해요: "inapp" = 인스타·카톡 등 앱 안 브라우저 */
   const [keyNag, setKeyNag] = useState<null | "inapp" | "soon">(null);
+  const [username, setUsername] = useState(p.account?.username ?? null);
+  const [acct, setAcct] = useState({ u: "", pw: "", pw2: "", err: "", field: "" as "" | "username" | "password" });
+  const needId = !!p.account?.guest && !username;
   const [brag, setBrag] = useState({ note: "", msg: true, from: false });
   const [bragSrc, setBragSrc] = useState("");
   const [toastNode, toast] = useToast();
@@ -79,10 +85,9 @@ export function CeremonyView(p: Props) {
       const k = savedKey();
       setOwnerKey(k);
       try {
-        // 열쇠 링크를 아직 보관하지 않았다면: 앱 안 브라우저이거나 공개가 가까울 때 안내해요.
-        if (k && !localStorage.getItem(KEY_SAVED)) {
-          if (IN_APP.test(navigator.userAgent)) setKeyNag("inapp");
-          else if (!p.unlocked && p.days <= 3) setKeyNag("soon");
+        // 로그인 없이 시작했고 아이디가 없으면 저장 안내 (이번 방문에 '나중에'를 누르면 숨겨요).
+        if (p.account?.guest && !p.account.username && !sessionStorage.getItem(KEY_SAVED)) {
+          setKeyNag(IN_APP.test(navigator.userAgent) ? "inapp" : "soon");
         }
         // 지난번에 본 뒤로 새로 온 트로피 수
         const fresh = newSince(p.slug, p.awards);
@@ -242,6 +247,44 @@ export function CeremonyView(p: Props) {
       const again = await fetch(`/api/ceremonies/${p.slug}/hidden`, { cache: "no-store" }).then((x) => x.json()).catch(() => null);
       setHiddenList(again?.hidden ?? []);
       toast(h.blocked ? "차단을 풀었어요" : "다시 보이게 했어요");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** 아이디 만들기 / 비밀번호 바꾸기 시트 */
+  const openAccount = () => {
+    setDrawer(false);
+    setAcct({ u: "", pw: "", pw2: "", err: "", field: "" });
+    setModal({ t: "account" });
+  };
+  const saveAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const u = acct.u.trim().toLowerCase();
+    if (!username && !/^[a-z0-9_]{4,16}$/.test(u)) return setAcct((a) => ({ ...a, err: "아이디는 영문 소문자·숫자·밑줄(_)로 4~16자예요", field: "username" }));
+    if (acct.pw.length < 6) return setAcct((a) => ({ ...a, err: "비밀번호는 6자 이상으로 적어주세요", field: "password" }));
+    if (acct.pw !== acct.pw2) return setAcct((a) => ({ ...a, err: "비밀번호 확인이 달라요. 다시 적어주세요", field: "password" }));
+    setBusy(true);
+    try {
+      const r = await fetch("/api/account", {
+        method: username ? "PATCH" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(username ? { password: acct.pw } : { username: u, password: acct.pw }),
+      });
+      const j = (await r.json().catch(() => ({}))) as { error?: string; field?: "username" | "password"; username?: string };
+      if (!r.ok) {
+        if (j.username) setUsername(j.username);
+        return setAcct((a) => ({ ...a, err: j.error || "저장하지 못했어요. 다시 시도해 주세요", field: j.field ?? "" }));
+      }
+      setModal(null);
+      setKeyNag(null);
+      if (!username) {
+        setUsername(u);
+        toast(`아이디 ‘${u}’를 만들었어요! 다른 기기에서는 첫 화면의 ‘아이디로 로그인’으로 들어오세요`);
+      } else toast("비밀번호를 바꿨어요");
+    } catch {
+      setAcct((a) => ({ ...a, err: "인터넷 연결을 확인하고 다시 시도해 주세요" }));
     } finally {
       setBusy(false);
     }
@@ -417,14 +460,13 @@ export function CeremonyView(p: Props) {
         {keyNag ? (
           <div className="keynag" role="note">
             <p>
-              🔑 {keyNag === "inapp"
-                ? "지금 앱 안 브라우저(인스타·카톡 등)예요. 사파리·크롬이나 다른 폰에서 내 시상식에 들어가려면 열쇠 링크가 필요해요."
-                : "곧 상장이 공개돼요! 다른 브라우저나 폰에서 열어볼 수 있게 열쇠 링크를 보관해 두세요."}
-              {" "}<b>나만 보관하고 스토리·단톡방에는 올리지 마세요.</b>
+              🔐 {keyNag === "inapp"
+                ? "지금 앱 안 브라우저(인스타·카톡 등)예요. 사파리·크롬이나 다른 폰에서도 내 시상식에 들어오려면 아이디를 만들어 두세요."
+                : "다른 폰이나 브라우저에서도 내 시상식에 들어오려면 아이디를 만들어 두세요. 10초면 돼요."}
             </p>
             <div>
-              <button className="btn hot sm" onClick={copyKey}>열쇠 링크 복사</button>
-              <button className="later" onClick={() => setKeyNag(null)}>나중에</button>
+              <button className="btn hot sm" onClick={openAccount}>아이디 만들기</button>
+              <button className="later" onClick={() => { setKeyNag(null); try { sessionStorage.setItem(KEY_SAVED, "later"); } catch {} }}>나중에</button>
             </div>
           </div>
         ) : null}
@@ -471,6 +513,8 @@ export function CeremonyView(p: Props) {
         onKey={p.isOwner ? () => { setDrawer(false); setModal({ t: "key" }); } : undefined}
         calendarHref={p.isOwner && !p.unlocked ? `/api/ceremonies/${p.slug}/ics` : undefined}
         onHidden={p.isOwner ? openHidden : undefined}
+        onAccount={p.isOwner && p.account ? openAccount : undefined}
+        username={username}
       />
 
       {opening ? (
@@ -524,6 +568,36 @@ export function CeremonyView(p: Props) {
             <button className="btn back" onClick={() => cancelBlock(modal.back)} data-autofocus>취소</button>
             <button className="btn hot" disabled={busy} onClick={() => block(modal.a)}>차단하기</button>
           </div>
+        </Sheet>
+      ) : null}
+
+      {modal?.t === "account" ? (
+        <Sheet label={username ? "비밀번호 바꾸기" : "아이디 만들기"} onClose={() => setModal(null)}>
+          <form onSubmit={saveAccount} className="idform" noValidate>
+            <h3>{username ? "비밀번호 바꾸기" : "아이디 만들기"}</h3>
+            {username ? (
+              <p>아이디 <b>{username}</b>의 비밀번호를 바꿔요.</p>
+            ) : (
+              <>
+                <p>아이디를 만들어 두면 다른 폰이나 브라우저에서도 첫 화면의 <b>‘아이디로 로그인’</b>으로 내 시상식에 들어올 수 있어요.</p>
+                <label htmlFor="au">아이디 (영문 소문자·숫자·밑줄 4~16자)</label>
+                <input id="au" className="nick" value={acct.u} autoComplete="username" autoCapitalize="none" spellCheck={false} enterKeyHint="next" data-autofocus
+                  aria-invalid={acct.field === "username"} onChange={(e) => setAcct((a) => ({ ...a, u: e.target.value.slice(0, 16), err: "", field: "" }))} />
+              </>
+            )}
+            <label htmlFor="ap">{username ? "새 비밀번호" : "비밀번호"} (6자 이상, 숫자만도 돼요)</label>
+            <input id="ap" className="nick" type="password" value={acct.pw} autoComplete="new-password" enterKeyHint="next" {...(username ? { "data-autofocus": true } : {})}
+              aria-invalid={acct.field === "password"} onChange={(e) => setAcct((a) => ({ ...a, pw: e.target.value.slice(0, 64), err: "", field: "" }))} />
+            <label htmlFor="ap2">비밀번호 확인</label>
+            <input id="ap2" className="nick" type="password" value={acct.pw2} autoComplete="new-password" enterKeyHint="done"
+              aria-invalid={acct.field === "password"} onChange={(e) => setAcct((a) => ({ ...a, pw2: e.target.value.slice(0, 64), err: "", field: "" }))} />
+            {acct.err ? <div className="err" role="alert">{acct.err}</div> : null}
+            <p className="fine">이메일을 받지 않아서 비밀번호를 잊으면 찾아드릴 수 없어요. 대신 로그인된 기기에서 메뉴의 ‘비밀번호 바꾸기’로 바꿀 수 있어요.</p>
+            <div className="row2">
+              <button type="button" className="btn back" onClick={() => setModal(null)}>취소</button>
+              <button className="btn hot" disabled={busy}>{busy ? "저장 중…" : username ? "바꾸기" : "만들기"}</button>
+            </div>
+          </form>
         </Sheet>
       ) : null}
 
@@ -585,11 +659,10 @@ export function CeremonyView(p: Props) {
         <Sheet label={modal.result ? "결과 자랑하기" : "스토리 올리기"} onClose={() => setModal(null)}>
           <button className="x" onClick={() => setModal(null)} aria-label="닫기">✕</button>
           <h3>{modal.welcome ? "시상식이 열렸어요! 🎉" : modal.result ? "시상식 결과 자랑하기" : "스토리에 올리기"}</h3>
-          {modal.welcome && ownerKey ? (
+          {modal.welcome && needId ? (
             <div className="keybox">
-              <p>🔑 <b>먼저 열쇠 링크를 보관하세요.</b> 로그인 없이 만들어서, 다른 폰이나 사파리·크롬(인스타 앱 밖)에서 내 시상식에 들어올 때 필요해요.</p>
-              <p className="warn">⚠️ 이 링크를 받은 사람은 누구나 내 시상식을 관리할 수 있어요. 나에게 보내기나 메모장에만 넣고, 스토리·단톡방에는 아래 ‘시상식 링크’를 올리세요.</p>
-              <button className="btn ghost sm" onClick={copyKey}>🔑 열쇠 링크 복사 (나만 보관)</button>
+              <p>🔐 <b>먼저 아이디를 만들어 두세요.</b> 로그인 없이 만들어서, 다른 폰이나 사파리·크롬(인스타 앱 밖)에서는 <b>아이디로 로그인</b>해야 내 시상식에 들어올 수 있어요.</p>
+              <button className="btn ghost sm" onClick={openAccount}>아이디 만들기</button>
             </div>
           ) : null}
           <div className="row2 top">
@@ -631,6 +704,7 @@ export function CeremonyView(p: Props) {
           {ownerKey ? (
             <>
               <p>이 <b>열쇠 링크</b>를 다른 폰이나 브라우저에서 열면 내 시상식 주인으로 들어가요. 인스타 앱 안에서 만들었다면 사파리·크롬에서 볼 때도 필요해요.</p>
+              <p className="fine2">💡 링크를 보관하기 번거롭다면 메뉴의 ‘아이디 만들기’로 아이디를 만들어 두고, 다른 기기에서 ‘아이디로 로그인’하세요.</p>
               <p className="fine2">⚠️ 이 링크를 가진 사람은 누구나 내 시상식을 관리할 수 있어요. 스토리나 단톡방에 올리지 말고, 나에게 보내기나 메모장에 보관하세요.</p>
               <div className="row2">
                 <button className="btn back" onClick={() => setModal(null)}>닫기</button>
