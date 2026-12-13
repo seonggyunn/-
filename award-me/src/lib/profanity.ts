@@ -63,6 +63,8 @@ const ACCOUNT = /\d{3,6}-\d{2,6}-\d{3,8}|\d{11,16}/;
 const LINK = /https?:\/\/|www\.|open\.kakao|t\.me\/|bit\.ly|[a-z0-9-]+\.(com|net|kr|me|io|ly|co|xyz|site|link|gg|app|shop)\b/i;
 // 메신저 아이디: "카톡 아이디 abcd", "인스타: @abcd" 처럼 아이디라고 밝히거나 : 로 적은 것만 (그냥 "인스타 story" 는 아님)
 const HANDLE = /(카톡|카카오톡?|인스타(그램)?|insta(gram)?|라인|텔레(그램)?|디엠|dm)\s*((아이디|id|아디)\s*[:：]?|[:：])\s*@?[a-z0-9._]{4,}/i;
+// 홍보: "@abcd 팔로우 ㄱ", "맞팔 @abcd" 처럼 @아이디 바로 옆에 팔로우·디엠 같은 말이 있을 때 (그냥 "@민지 고마워" 는 아님)
+const PROMO = /@[a-z0-9._]{3,}[^\n]{0,12}(팔로|맞팔|선팔|follow|구독|놀러와|들어와|디엠|dm)|(팔로|맞팔|선팔|follow|구독|디엠|dm)[^\n]{0,12}@[a-z0-9._]{3,}/i;
 
 /** 상장 제목·이유가 공개 때 흐리게 보여줄 내용인지. 결과 순위에서는 상 이름만 따로 검사해요 (needsCaution(title)). */
 export function needsCaution(...texts: string[]) {
@@ -70,6 +72,6 @@ export function needsCaution(...texts: string[]) {
     const t = squash(s);
     if (HARSH_LIST.some((w) => t.includes(w))) return true;
     const raw = s.normalize("NFKC");
-    return PHONE.test(raw) || ACCOUNT.test(raw.replace(/\s/g, "")) || LINK.test(raw) || HANDLE.test(raw);
+    return PHONE.test(raw) || ACCOUNT.test(raw.replace(/\s/g, "")) || LINK.test(raw) || HANDLE.test(raw) || PROMO.test(raw);
   });
 }

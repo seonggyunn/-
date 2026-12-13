@@ -10,7 +10,9 @@ const LIMIT = {
   clientAll: 30, // 한 브라우저가 1시간 동안 전체
   ipCeremony: 40, // 같은 IP(학교·회사 와이파이 등)에서 한 시상식에 10분 동안
   ipAll: 200, // 같은 IP 에서 1시간 동안 전체
-  ceremonyMinute: 60, // 한 시상식에 1분 동안 (여러 IP 를 돌려 쓰는 도배 대비)
+  // 한 시상식에 1분 동안 (여러 IP 를 돌려 쓰는 도배 대비). 인기 계정이 스토리에 링크를 올리면 1분에 수백 명이
+  // 몰릴 수 있어서 넉넉하게 둬요. 도배는 IP·브라우저 한도와 주인의 숨기기·차단이 막아요.
+  ceremonyMinute: 200,
   max: MAX_AWARDS, // 진열장에 보이는 트로피 수
 };
 
@@ -42,6 +44,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   if (!r.ok) {
     if (r.reason === "full") return json({ error: "이 시상식은 진열장이 가득 찼어요" }, 409);
     if (r.reason === "client") return json({ error: "이 시상식에는 10분 동안 5개까지 줄 수 있어요. 잠시 후 다시 시도해 주세요" }, 429);
+    if (r.reason === "rush")
+      return Response.json(
+        { error: "지금 이 시상식에 상이 한꺼번에 몰리고 있어요. 1분쯤 뒤에 다시 눌러 주세요. 쓴 내용은 그대로 있어요" },
+        { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } },
+      );
     return json({ error: "지금 상이 너무 많이 몰리고 있어요. 잠시 후 다시 시도해 주세요" }, 429);
   }
   const res = json({ ok: true, id: r.id }, 201);

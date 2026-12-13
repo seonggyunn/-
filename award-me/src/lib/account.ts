@@ -84,20 +84,32 @@ const ipKey = (xff: string | undefined) =>
  */
 export async function verifyLogin(usernameRaw: unknown, pwRaw: unknown, xff: string | undefined): Promise<string | "wrong" | "locked"> {
   const username = normUsername(usernameRaw);
+  const uKey = username.slice(0, 32);
   const pw = typeof pwRaw === "string" ? pwRaw : "";
   const ip = ipKey(xff);
+  // 확인하기 전에 '시도' 한 줄을 먼저 적고 세요. 동시에 몰아 보내도 자기 줄까지 세어지므로
+  // 15분 동안 같은 아이디 10번, 같은 IP 30번보다 많이 비밀번호를 확인할 수 없어요.
+  const [mine] = await sql<{ t: string }[]>`
+    insert into login_fails (username, ip_hash) values (${uKey}, ${ip}) returning ctid::text as t`;
+  const forget = () => sql`delete from login_fails where ctid = ${mine.t}::tid and username = ${uKey}`;
   const [c] = await sql<{ u: number; i: number }[]>`
     select
-      (select count(*)::int from login_fails where username = ${username} and created_at > now() - interval '15 minutes') as u,
+      (select count(*)::int from login_fails where username = ${uKey} and created_at > now() - interval '15 minutes') as u,
       (select count(*)::int from login_fails where ip_hash = ${ip} and created_at > now() - interval '15 minutes') as i`;
-  if (c.u >= FAIL_USER || c.i >= FAIL_IP) return "locked";
+  if (c.u > FAIL_USER || c.i > FAIL_IP) {
+    // 잠긴 동안의 시도는 세지 않아요 (잠금이 끝없이 늘어나지 않게).
+    await forget();
+    return "locked";
+  }
   const [row] = USERNAME.test(username)
     ? await sql<{ user_id: string; pw_hash: string }[]>`select user_id, pw_hash from logins where username = ${username}`
     : [];
   // 없는 아이디도 같은 시간이 걸리게 가짜 값으로 한 번 계산해요.
   const ok = await verifyPassword(pw, row?.pw_hash ?? "s1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
-  if (row && ok) return row.user_id;
-  await sql`insert into login_fails (username, ip_hash) values (${username.slice(0, 32)}, ${ip})`;
+  if (row && ok) {
+    await forget();
+    return row.user_id;
+  }
   // 가끔 오래된 기록을 정리해요.
   if (Math.random() < 0.05) await sql`delete from login_fails where created_at < now() - interval '1 day'`;
   return "wrong";
