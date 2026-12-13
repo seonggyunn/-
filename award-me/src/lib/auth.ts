@@ -8,6 +8,7 @@ import NaverProvider from "next-auth/providers/naver";
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { upsertUser, userExists } from "./db";
+import { verifyLogin } from "./account";
 import { SITE_URL } from "./site";
 
 // SITE_URL 만 넣어도 로그인 콜백 주소가 대표 도메인으로 잡히게 해요.
@@ -43,6 +44,22 @@ const providers: NextAuthOptions["providers"] = [
     },
   }),
 ];
+// 아이디·비밀번호 (로그인 없이 시작한 뒤 '아이디 만들기'로 저장한 사람)
+providers.push(
+  CredentialsProvider({
+    id: "id",
+    name: "아이디로 로그인",
+    credentials: { username: { label: "아이디", type: "text" }, password: { label: "비밀번호", type: "password" } },
+    async authorize(c, req) {
+      const h = (req?.headers ?? {}) as Record<string, string | undefined>;
+      const r = await verifyLogin(c?.username, c?.password, h["x-forwarded-for"] ?? h["x-real-ip"]);
+      // 오류 문구는 주소에 ?error= 로 붙어 돌아가요 (화면에서 알맞은 안내로 바꿔요).
+      if (r === "locked") throw new Error("locked");
+      if (r === "wrong") throw new Error("wrong");
+      return { id: r };
+    },
+  }),
+);
 if (enabledProviders.kakao)
   providers.push(KakaoProvider({ clientId: env.KAKAO_CLIENT_ID!, clientSecret: env.KAKAO_CLIENT_SECRET! }));
 if (enabledProviders.naver)
@@ -76,7 +93,12 @@ export const authOptions: NextAuthOptions = {
       } catch {}
       return baseUrl;
     },
-    async jwt({ token, account }) {
+    async jwt({ token, account, user }) {
+      // 아이디로 로그인: 이미 내부 사용자 id 라서 그대로 써요.
+      if (account?.provider === "id" && user?.id) {
+        token.uid = user.id;
+        return token;
+      }
       if (account) {
         // 카카오/네이버/구글이 주는 고유번호만 써서 내부 사용자 id 를 만들어요. 이름·이메일·사진은 버려요.
         token.uid = await upsertUser(account.provider, account.providerAccountId);

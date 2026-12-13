@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Banner } from "@/components/Banner";
 import { getUserId } from "@/lib/auth";
+import { getAccountInfo } from "@/lib/account";
 import { MAX_AWARDS } from "@/lib/catalog";
 import { countAllAwards, getCeremonyBySlug, listAwards } from "@/lib/db";
 import { ceremonyFromParams } from "@/lib/route";
@@ -39,6 +40,7 @@ export default async function CeremonyPage({ params, searchParams }: P) {
   const isOwner = uid === c.ownerId;
   // 익명으로 보낸 상의 닉네임은 주인에게만 보여요 (같은 요청 안이라 DB 는 다시 읽지 않아요).
   const awards = isOwner ? await listAwards(c.id, true) : publicAwards;
+  const account = isOwner && uid ? await getAccountInfo(uid) : undefined;
   return (
     <main className="scr">
       <Banner />
@@ -54,6 +56,7 @@ export default async function CeremonyPage({ params, searchParams }: P) {
         welcome={isOwner && sp.welcome === "1"}
         siteUrl={SITE_URL}
         full={all >= MAX_AWARDS}
+        account={account}
       />
     </main>
   );

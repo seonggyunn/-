@@ -341,3 +341,12 @@ button.pill { border: 0; font: inherit; font-size: 14px; cursor: pointer; min-he
 .hiddenlist span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hiddenlist small { color: #ffb4ab; }
 .login .fine b { color: #e3e5f0; }
+/* 아이디 로그인·만들기 */
+.idform { display: grid; gap: 8px; }
+.idform h3 { margin-bottom: 4px; }
+.idform p { margin: 0 0 6px; }
+.idform label { font-size: 15px; color: #c8cbdd; margin-top: 6px; }
+.idform .nick[aria-invalid="true"] { border-color: #ff6b5e; }
+.idform .err { margin-top: 4px; }
+.idform .fine { margin-top: 6px; }
+.idform { text-align: left; }

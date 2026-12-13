@@ -62,3 +62,22 @@ create table if not exists blocks (
   primary key (ceremony_id, client_hash)
 );
 alter table blocks enable row level security;
+
+-- 2026-12 추가: 아이디·비밀번호로 저장하기 (로그인 없이 시작한 주인이 다른 기기에서도 들어올 수 있게)
+-- 비밀번호는 되돌릴 수 없게 변환(scrypt)한 값만 저장해요. 사용자를 지우면(탈퇴) 함께 지워져요.
+create table if not exists logins (
+  user_id    uuid primary key references users(id) on delete cascade,
+  username   text not null unique check (username ~ '^[a-z0-9_]{4,16}$'),
+  pw_hash    text not null,
+  created_at timestamptz not null default now()
+);
+-- 비밀번호를 여러 번 틀리는 것을 막기 위한 실패 기록 (하루 지나면 지워요)
+create table if not exists login_fails (
+  username   text not null,
+  ip_hash    text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists login_fails_user_idx on login_fails (username, created_at);
+create index if not exists login_fails_ip_idx on login_fails (ip_hash, created_at);
+alter table logins      enable row level security;
+alter table login_fails enable row level security;

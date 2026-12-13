@@ -17,9 +17,13 @@ type Props = {
   calendarHref?: string;
   /** 주인에게만: 숨긴 상·차단 관리 */
   onHidden?: () => void;
+  /** 주인에게만: 아이디 만들기 / 비밀번호 바꾸기 */
+  onAccount?: () => void;
+  /** 주인의 아이디 (없으면 null) */
+  username?: string | null;
 };
 
-function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename, onKey, calendarHref, onHidden }: Props) {
+function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename, onKey, calendarHref, onHidden, onAccount, username }: Props) {
   const ref = useDialog<HTMLElement>(onClose);
   const contact = process.env.NEXT_PUBLIC_CONTACT_EMAIL;
   return (
@@ -27,6 +31,7 @@ function Panel({ onClose, loggedIn, onFaq, onCopy, onLeave, onRename, onKey, cal
       <button className="x" onClick={onClose} aria-label="메뉴 닫기">✕</button>
       <Link className="it lg" href="/">{loggedIn ? "내 시상식 ›" : "로그인 / 회원가입 ›"}</Link>
       <hr />
+      {onAccount ? <button className="it" onClick={onAccount}>{username ? `아이디 ${username} · 비밀번호 바꾸기` : "아이디 만들기 (다른 기기에서 로그인)"}</button> : null}
       {onRename ? <button className="it" onClick={onRename}>시상식 이름 바꾸기</button> : null}
       {onKey ? <button className="it" onClick={onKey}>다른 기기에서 관리하기</button> : null}
       {calendarHref ? <a className="it" href={calendarHref} download onClick={onClose}>12월 31일 공개 알림 받기 (캘린더)</a> : null}

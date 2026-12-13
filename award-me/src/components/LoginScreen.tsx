@@ -28,6 +28,11 @@ export function LoginScreen({ providers, error, bye, autoStart, next = "/", tota
   const [blocked, setBlocked] = useState<null | { android: boolean; href: string }>(null);
   const [devName, setDevName] = useState("tester");
   const [hasKey, setHasKey] = useState(false);
+  /** 아이디로 로그인 시트 */
+  const [idForm, setIdForm] = useState(false);
+  const [uname, setUname] = useState("");
+  const [pw, setPw] = useState("");
+  const [idErr, setIdErr] = useState("");
   useEffect(() => {
     // 탈퇴하고 왔으면 이 기기의 열쇠도 지워요.
     if (bye) forgetKey();
@@ -43,7 +48,30 @@ export function LoginScreen({ providers, error, bye, autoStart, next = "/", tota
   };
   const go = (p: string, credentials?: Record<string, string>) => {
     setBusy(true);
-    signIn(p, next, credentials).catch(() => setBusy(false));
+    signIn(p, next, credentials)
+      .then((err) => {
+        if (err) setBusy(false);
+      })
+      .catch(() => setBusy(false));
+  };
+  /** 아이디·비밀번호로 로그인 (틀리면 시트 안에 안내) */
+  const loginWithId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!uname.trim() || !pw) return setIdErr("아이디와 비밀번호를 적어주세요");
+    setBusy(true);
+    setIdErr("");
+    try {
+      const err = await signIn("id", "/", { username: uname.trim(), password: pw });
+      if (err) {
+        setBusy(false);
+        setPw("");
+        setIdErr(err === "locked" ? "비밀번호를 여러 번 틀려서 잠시 막혔어요. 15분 뒤에 다시 해 주세요" : "아이디 또는 비밀번호가 맞지 않아요");
+      }
+    } catch {
+      setBusy(false);
+      setIdErr("인터넷 연결을 확인하고 다시 시도해 주세요");
+    }
   };
   const google = () => {
     const ua = navigator.userAgent;
@@ -68,6 +96,7 @@ export function LoginScreen({ providers, error, bye, autoStart, next = "/", tota
         <button className="btn hot" disabled={busy} onClick={startGuest}>
           {busy && autoStart ? "내 시상식 여는 중…" : hasKey ? "이 기기의 내 시상식으로 들어가기" : "로그인 없이 바로 시작하기"}
         </button>
+        <button className="btn ghost" disabled={busy} onClick={() => { setIdErr(""); setIdForm(true); }}>아이디로 로그인</button>
         {social ? <p className="or">또는</p> : null}
         {providers.kakao ? (
           <button className="kk" disabled={busy} onClick={() => go("kakao")}>
@@ -97,9 +126,28 @@ export function LoginScreen({ providers, error, bye, autoStart, next = "/", tota
       </div>
       <p className="fine">
         로그인 없이 시작하면 이 기기에 ‘열쇠’가 저장돼요. 다른 기기에서도 관리하려면 메뉴의 열쇠 링크를 보관하세요.<br />
-        다른 기기에서 만든 시상식이 있다면, 새로 시작하지 말고 그때 보관한 <b>열쇠 링크</b>를 열어 주세요.<br />
+        다른 기기에서 만든 시상식이 있다면, 새로 시작하지 말고 <b>아이디로 로그인</b>하거나 보관한 <b>열쇠 링크</b>를 열어 주세요.<br />
         시작하면 <Link href="/terms">이용약관</Link>과 <Link href="/privacy">개인정보처리방침</Link>에 동의하는 거예요. 이름·이메일·사진은 저장하지 않아요.
       </p>
+
+      {idForm ? (
+        <Sheet label="아이디로 로그인" onClose={() => setIdForm(false)}>
+          <form onSubmit={loginWithId} className="idform">
+            <h3>아이디로 로그인</h3>
+            <p>시상식을 만든 뒤 ‘아이디 만들기’로 저장해 둔 아이디로 들어가요.</p>
+            <label htmlFor="lu">아이디</label>
+            <input id="lu" className="nick" value={uname} onChange={(e) => setUname(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} enterKeyHint="next" data-autofocus />
+            <label htmlFor="lp">비밀번호</label>
+            <input id="lp" className="nick" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" enterKeyHint="go" />
+            {idErr ? <div className="err" role="alert">{idErr}</div> : null}
+            <div className="row2">
+              <button type="button" className="btn back" onClick={() => setIdForm(false)}>닫기</button>
+              <button className="btn hot" disabled={busy}>{busy ? "들어가는 중…" : "로그인"}</button>
+            </div>
+            <p className="fine">아직 아이디가 없다면 ‘로그인 없이 바로 시작하기’로 시상식을 연 뒤 만들 수 있어요. 비밀번호를 잊었다면 로그인된 기기나 열쇠 링크로 들어가 메뉴에서 바꿀 수 있어요.</p>
+          </form>
+        </Sheet>
+      ) : null}
 
       {blocked ? (
         <Sheet label="구글 로그인 안내" onClose={() => setBlocked(null)}>

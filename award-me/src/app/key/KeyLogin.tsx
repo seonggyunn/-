@@ -27,7 +27,7 @@ export function KeyLogin() {
     }
     if (!isKey(k)) return setBad(true);
     saveKey(k);
-    signIn("guest", "/", { key: k }).catch(() => setBad(true));
+    signIn("guest", "/", { key: k }).then((err) => { if (err) setBad(true); }).catch(() => setBad(true));
   }, []);
   return (
     <div className="done">
